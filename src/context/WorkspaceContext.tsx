@@ -207,7 +207,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const data = (await resp.json()) as YouTubeOAuthStatus;
       setYoutubeStatus(data);
 
-      const currentUser = auth.currentUser;
+      const currentUser = user;
       if (data.connected && currentUser?.emailVerified) {
         const [chResp, vidResp, anResp] = await Promise.all([
           apiFetch('/api/youtube/my-channels'),
