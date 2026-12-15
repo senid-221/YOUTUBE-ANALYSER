@@ -32,7 +32,7 @@ import {
   type OriginalityRecord,
   type SeoGenerationRecord,
   type UserProfileRecord,
-} from '../lib/firestoreStore';
+} from '../lib/workspaceStore';
 import type { VideoMetricInput } from '../utils/analyticsLogic';
 import {
   AI_LANGUAGE_STORAGE_KEY,
