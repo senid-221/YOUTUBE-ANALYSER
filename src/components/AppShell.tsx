@@ -45,14 +45,14 @@ const NAV_GROUPS: NavGroup[] = [
     labelRw: 'Incamake',
     labelEn: 'Overview',
     items: [
-      { to: '/dashboard', labelRw: 'Ahabanza', labelEn: 'Dashboard', icon: LayoutDashboard },
-      { to: '/channels', labelRw: 'Shene Zanjye', labelEn: 'My Channels', icon: Tv },
       {
         to: '/channels/analyzer',
         labelRw: 'Isesengura rya Shene',
-        labelEn: 'Channel Analyzer',
+        labelEn: 'AI Channel Analysis',
         icon: Activity,
       },
+      { to: '/dashboard', labelRw: 'Ahabanza', labelEn: 'Dashboard', icon: LayoutDashboard },
+      { to: '/channels', labelRw: 'Shene Zanjye', labelEn: 'My Channels', icon: Tv },
     ],
   },
   {
