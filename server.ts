@@ -29,8 +29,8 @@ import {
   consumeGoogleOAuthState,
   createAppSession,
   createGoogleOAuthState,
-  optionalFirebaseAuth,
-  requireVerifiedFirebaseAuth,
+  optionalAppSessionAuth,
+  requireAuthenticatedAppUser,
   revokeAppSession,
   safeReturnPath,
   verifyGoogleIdToken,
@@ -544,7 +544,7 @@ function workspaceCollection(value: unknown): string | null {
 
 app.get('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
-  const ownerId = req.firebaseUser?.uid;
+  const ownerId = req.appSessionUser?.uid;
   if (!collection || !ownerId) {
     res.status(400).json({ error: 'Invalid workspace collection.' });
     return;
