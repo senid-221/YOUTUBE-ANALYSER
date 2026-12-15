@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import nodemailer from 'nodemailer';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -184,6 +186,212 @@ app.get('/api/health', (_req, res) => {
       stripeConfigured: isStripeConfigured(),
     },
   });
+});
+
+// ==================================================
+// Neon email/password authentication
+// ==================================================
+const scryptAsync = promisify(crypto.scrypt);
+const hashSecret = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
+
+async function hashPassword(password: string) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = await scryptAsync(password, salt, 64) as Buffer;
+  return \`\${salt}:\${derived.toString('hex')}\`;
+}
+
+async function verifyPassword(password: string, stored: string) {
+  const [salt, key] = stored.split(':');
+  if (!salt || !key) return false;
+  const derived = await scryptAsync(password, salt, 64) as Buffer;
+  const expected = Buffer.from(key, 'hex');
+  return expected.length === derived.length && crypto.timingSafeEqual(expected, derived);
+}
+
+function sendAuthEmail(to: string, subject: string, html: string) {
+  const host = process.env['SMTP_HOST'];
+  const user = process.env['SMTP_USER'];
+  const pass = process.env['SMTP_PASS'];
+  if (!host || !user || !pass) {
+    throw new Error('Email delivery is not configured. Add SMTP_HOST, SMTP_USER, and SMTP_PASS in Hostinger.');
+  }
+  const port = Number(process.env['SMTP_PORT'] || 587);
+  const transport = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+  });
+  return transport.sendMail({
+    from: process.env['SMTP_FROM'] || user,
+    to,
+    subject,
+    html,
+  });
+}
+
+async function createEmailAuthToken(userId: string, purpose: 'verify_email' | 'reset_password') {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await dbQueryOne(
+    \`INSERT INTO email_auth_tokens (token_hash, user_id, purpose, expires_at)
+     VALUES ($1, $2, $3, NOW() + ($4 * INTERVAL '1 minute')) RETURNING token_hash\`,
+    [hashSecret(token), userId, purpose, purpose === 'verify_email' ? 60 : 30],
+  );
+  return token;
+}
+
+app.post('/api/auth/password/register', async (req, res) => {
+  const parsed = z.object({
+    email: z.string().email().max(254),
+    password: z.string().min(6).max(128),
+    displayName: z.string().trim().min(1).max(100),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter a valid email, name, and password of at least 6 characters.' });
+    return;
+  }
+  try {
+    const email = parsed.data.email.toLowerCase();
+    const existing = await dbQueryOne<{ id: string }>(
+      'SELECT id FROM app_users WHERE LOWER(email) = $1 LIMIT 1',
+      [email],
+    );
+    if (existing) {
+      res.status(409).json({ error: 'An account with this email already exists. Sign in or use password recovery.' });
+      return;
+    }
+    const passwordHash = await hashPassword(parsed.data.password);
+    const user = await dbQueryOne<{ id: string }>(
+      \`INSERT INTO app_users (google_sub, email, password_hash, email_verified, display_name)
+       VALUES (NULL, $1, $2, FALSE, $3) RETURNING id\`,
+      [email, passwordHash, parsed.data.displayName],
+    );
+    if (!user) throw new Error('Could not create account.');
+    const token = await createEmailAuthToken(user.id, 'verify_email');
+    const link = \`\${getAppUrl()}/api/auth/verify-email?token=\${encodeURIComponent(token)}\`;
+    await sendAuthEmail(email, 'Verify your CreatorPilot AI account',
+      \`<p>Hello \${parsed.data.displayName.replace(/[&<>"]/g, '')},</p><p>Verify your email to activate your CreatorPilot AI account.</p><p><a href="\${link}">Verify email address</a></p><p>This link expires in 60 minutes.</p>\`);
+    res.status(202).json({ success: true, verificationRequired: true, message: 'Account created. Check your email for the verification link.' });
+  } catch (error) {
+    console.error('Email registration failed:', error);
+    res.status(503).json({ error: error instanceof Error ? error.message : 'Could not create account.' });
+  }
+});
+
+app.post('/api/auth/password/login', async (req, res) => {
+  const parsed = z.object({
+    email: z.string().email().max(254),
+    password: z.string().min(1).max(128),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter a valid email and password.' });
+    return;
+  }
+  try {
+    const user = await dbQueryOne<{ id: string; password_hash: string | null; email_verified: boolean }>(
+      'SELECT id, password_hash, email_verified FROM app_users WHERE LOWER(email) = $1 LIMIT 1',
+      [parsed.data.email.toLowerCase()],
+    );
+    if (!user?.password_hash || !(await verifyPassword(parsed.data.password, user.password_hash))) {
+      res.status(401).json({ error: 'Email or password is incorrect.' });
+      return;
+    }
+    if (!user.email_verified) {
+      res.status(403).json({ error: 'Verify your email before signing in.' });
+      return;
+    }
+    const sessionToken = await createAppSession(user.id, req);
+    res.cookie(APP_SESSION_COOKIE, sessionToken, {
+      ...APP_AUTH_COOKIE_OPTIONS,
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    res.json({ success: true, redirectTo: '/channels/analyzer' });
+  } catch (error) {
+    console.error('Email sign-in failed:', error);
+    res.status(503).json({ error: 'Sign-in service is temporarily unavailable. Check Neon configuration.' });
+  }
+});
+
+app.post('/api/auth/password/forgot', async (req, res) => {
+  const parsed = z.object({ email: z.string().email().max(254) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+  try {
+    const user = await dbQueryOne<{ id: string }>(
+      'SELECT id FROM app_users WHERE LOWER(email) = $1 AND password_hash IS NOT NULL LIMIT 1',
+      [parsed.data.email.toLowerCase()],
+    );
+    if (user) {
+      const token = await createEmailAuthToken(user.id, 'reset_password');
+      const link = \`\${getAppUrl()}/login?resetToken=\${encodeURIComponent(token)}\`;
+      await sendAuthEmail(parsed.data.email, 'Reset your CreatorPilot AI password',
+        \`<p>We received a request to reset your CreatorPilot AI password.</p><p><a href="\${link}">Choose a new password</a></p><p>This link expires in 30 minutes. If you did not request this, ignore this email.</p>\`);
+    }
+    res.json({ success: true, message: 'If an account exists for that email, a password reset link has been sent.' });
+  } catch (error) {
+    console.error('Password recovery email failed:', error);
+    res.status(503).json({ error: error instanceof Error ? error.message : 'Could not send recovery email.' });
+  }
+});
+
+app.post('/api/auth/password/reset', async (req, res) => {
+  const parsed = z.object({
+    token: z.string().min(20).max(200),
+    password: z.string().min(6).max(128),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'The reset link or new password is invalid.' });
+    return;
+  }
+  try {
+    const token = await dbQueryOne<{ user_id: string }>(
+      \`DELETE FROM email_auth_tokens WHERE token_hash = $1 AND purpose = 'reset_password'
+       AND expires_at > NOW() RETURNING user_id\`,
+      [hashSecret(parsed.data.token)],
+    );
+    if (!token) {
+      res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+      return;
+    }
+    await dbQueryOne(
+      'UPDATE app_users SET password_hash = $1, updated_at = NOW() WHERE id = $2 RETURNING id',
+      [await hashPassword(parsed.data.password), token.user_id],
+    );
+    res.json({ success: true, message: 'Password updated. You can now sign in.' });
+  } catch (error) {
+    console.error('Password reset failed:', error);
+    res.status(503).json({ error: 'Could not update password. Please try again.' });
+  }
+});
+
+app.get('/api/auth/verify-email', async (req, res) => {
+  const tokenValue = typeof req.query['token'] === 'string' ? req.query['token'] : '';
+  try {
+    const token = await dbQueryOne<{ user_id: string }>(
+      \`DELETE FROM email_auth_tokens WHERE token_hash = $1 AND purpose = 'verify_email'
+       AND expires_at > NOW() RETURNING user_id\`,
+      [hashSecret(tokenValue)],
+    );
+    if (!token) {
+      res.redirect(\`\${getAppUrl()}/login?error=verification_link_invalid\`);
+      return;
+    }
+    await dbQueryOne(
+      'UPDATE app_users SET email_verified = TRUE, updated_at = NOW() WHERE id = $1 RETURNING id',
+      [token.user_id],
+    );
+    const sessionToken = await createAppSession(token.user_id, req);
+    res.cookie(APP_SESSION_COOKIE, sessionToken, {
+      ...APP_AUTH_COOKIE_OPTIONS,
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    res.redirect(\`\${getAppUrl()}/channels/analyzer\`);
+  } catch (error) {
+    console.error('Email verification failed:', error);
+    res.redirect(\`\${getAppUrl()}/login?error=verification_failed\`);
+  }
 });
 
 // ==================================================
