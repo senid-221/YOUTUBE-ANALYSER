@@ -140,7 +140,7 @@ app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req
 
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
-app.use(optionalFirebaseAuth);
+app.use(optionalAppSessionAuth);
 
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -542,7 +542,7 @@ function workspaceCollection(value: unknown): string | null {
   return typeof value === 'string' && WORKSPACE_COLLECTIONS.has(value) ? value : null;
 }
 
-app.get('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+app.get('/api/workspace/:collection', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
   const ownerId = req.appSessionUser?.uid;
   if (!collection || !ownerId) {
@@ -574,7 +574,7 @@ app.get('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: A
 
 app.post('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
-  const ownerId = req.firebaseUser?.uid;
+  const ownerId = req.appSessionUser?.uid;
   if (!collection || !ownerId || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
     res.status(400).json({ error: 'Invalid workspace record.' });
     return;
@@ -602,7 +602,7 @@ app.post('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: 
 
 app.patch('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
-  const ownerId = req.firebaseUser?.uid;
+  const ownerId = req.appSessionUser?.uid;
   const id = req.params['id'];
   if (!collection || !ownerId || !id || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
     res.status(400).json({ error: 'Invalid workspace update.' });
@@ -629,7 +629,7 @@ app.patch('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (
 
 app.delete('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
-  const ownerId = req.firebaseUser?.uid;
+  const ownerId = req.appSessionUser?.uid;
   const id = req.params['id'];
   if (!collection || !ownerId || !id) {
     res.status(400).json({ error: 'Invalid workspace delete request.' });
@@ -767,7 +767,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
 });
 
 app.get('/api/oauth/youtube/status', (req: AuthenticatedRequest, res) => {
-  const isVerified = Boolean(req.firebaseUser?.uid && req.firebaseUser.email_verified);
+  const isVerified = Boolean(req.appSessionUser?.uid && req.appSessionUser.email_verified);
   const sid = isVerified ? (req.cookies?.[SESSION_COOKIE_NAME] as string | undefined) : undefined;
   const session = sid ? getYouTubeSession(sid) : null;
   res.json({
@@ -1198,7 +1198,7 @@ app.post('/api/ai/chat', requireVerifiedFirebaseAuth, async (req, res) => {
 // ==================================================
 app.get('/api/billing/status', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const status = await getUserSubscriptionStatus(req.firebaseUser!.uid);
+    const status = await getUserSubscriptionStatus(req.appSessionUser!.uid);
     res.json(status);
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load billing status' });
@@ -1218,14 +1218,14 @@ app.post(
       res.status(400).json({ error: 'Choose a valid subscription plan (pro or studio).' });
       return;
     }
-    const email = req.firebaseUser?.email;
+    const email = req.appSessionUser?.email;
     if (!email) {
       res.status(400).json({ error: 'A verified account email is required to start billing.' });
       return;
     }
     try {
       const session = await createCheckoutSession({
-        uid: req.firebaseUser!.uid,
+        uid: req.appSessionUser!.uid,
         email,
         plan: parsed.data.plan,
         appUrl: getAppUrl(),
@@ -1255,7 +1255,7 @@ app.post(
     try {
       const status = await verifyCheckoutSessionForUser(
         parsed.data.sessionId,
-        req.firebaseUser!.uid,
+        req.appSessionUser!.uid,
       );
       res.json(status);
     } catch (err) {
@@ -1272,7 +1272,7 @@ app.post(
   async (req: AuthenticatedRequest, res) => {
     try {
       const portal = await createBillingPortalSession({
-        uid: req.firebaseUser!.uid,
+        uid: req.appSessionUser!.uid,
         appUrl: getAppUrl(),
       });
       res.json(portal);
@@ -1301,7 +1301,7 @@ app.post(
     res.json({
       ok: true,
       configured: true,
-      recipient: req.firebaseUser?.email || 'configured-recipient',
+      recipient: req.appSessionUser?.email || 'configured-recipient',
       message: `SMTP provider (${smtpHost}) is configured for scheduled digests and alerts.`,
     });
   },
