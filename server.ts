@@ -39,7 +39,7 @@ import {
   verifyGoogleIdToken,
   type AuthenticatedRequest,
 } from './server/auth.ts';
-import { dbQueryOne } from './server/db/client.ts';
+import { dbQuery, dbQueryOne } from './server/db/client.ts';
 import {
   constructStripeWebhookEvent,
   createBillingPortalSession,
@@ -529,6 +529,127 @@ app.post('/api/auth/logout', async (req: AuthenticatedRequest, res) => {
   } catch (error) {
     console.error('CreatorPilot logout failed:', error);
     res.status(500).json({ error: 'Could not sign out safely.' });
+  }
+});
+
+// ==================================================
+ // Neon workspace persistence (owner-scoped; replaces Firestore storage)
+ // ==================================================
+const WORKSPACE_COLLECTIONS = new Set([
+  'users', 'youtube_channels', 'channel_audits', 'originality_reports',
+  'copyright_cases', 'seo_generations', 'competitor_channels',
+  'content_calendar', 'ai_conversations', 'ai_messages', 'notifications',
+]);
+
+function workspaceCollection(value: unknown): string | null {
+  return typeof value === 'string' && WORKSPACE_COLLECTIONS.has(value) ? value : null;
+}
+
+app.get('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  const collection = workspaceCollection(req.params['collection']);
+  const ownerId = req.firebaseUser?.uid;
+  if (!collection || !ownerId) {
+    res.status(400).json({ error: 'Invalid workspace collection.' });
+    return;
+  }
+  const maxItems = Math.min(100, Math.max(1, Number(req.query['limit']) || 40));
+  const parentId = typeof req.query['parentId'] === 'string' ? req.query['parentId'] : null;
+  try {
+    const rows = await dbQuery<{ id: string; data: Record<string, unknown>; created_at: string; updated_at: string }>(
+      `SELECT id, data, created_at, updated_at FROM workspace_records
+       WHERE owner_id = $1 AND collection = $2
+       AND (($3::text IS NULL AND parent_id IS NULL) OR parent_id = $3)
+       ORDER BY created_at DESC LIMIT $4`,
+      [ownerId, collection, parentId, maxItems],
+    );
+    res.json({ records: rows.map((row) => ({
+      ...row.data,
+      id: row.id,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) });
+  } catch (error) {
+    console.error('Workspace list failed:', error);
+    res.status(503).json({ error: 'Workspace storage is unavailable. Check the Neon schema.' });
+  }
+});
+
+app.post('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  const collection = workspaceCollection(req.params['collection']);
+  const ownerId = req.firebaseUser?.uid;
+  if (!collection || !ownerId || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    res.status(400).json({ error: 'Invalid workspace record.' });
+    return;
+  }
+  const id = typeof req.body.id === 'string' && req.body.id.length <= 180
+    ? req.body.id : crypto.randomUUID();
+  const parentId = typeof req.body.parentId === 'string' ? req.body.parentId : null;
+  const { id: _id, ownerId: _owner, uid: _uid, parentId: _parent, createdAt: _created, updatedAt: _updated, ...data } = req.body;
+  try {
+    const row = await dbQueryOne<{ id: string; data: Record<string, unknown>; created_at: string; updated_at: string }>(
+      `INSERT INTO workspace_records (id, owner_id, collection, parent_id, data)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       ON CONFLICT (owner_id, collection, id) DO UPDATE
+       SET parent_id = EXCLUDED.parent_id, data = EXCLUDED.data, updated_at = NOW()
+       RETURNING id, data, created_at, updated_at`,
+      [id, ownerId, collection, parentId, JSON.stringify(data)],
+    );
+    if (!row) throw new Error('No workspace row returned.');
+    res.json({ record: { ...row.data, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at } });
+  } catch (error) {
+    console.error('Workspace save failed:', error);
+    res.status(503).json({ error: 'Could not save this workspace record.' });
+  }
+});
+
+app.patch('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  const collection = workspaceCollection(req.params['collection']);
+  const ownerId = req.firebaseUser?.uid;
+  const id = req.params['id'];
+  if (!collection || !ownerId || !id || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    res.status(400).json({ error: 'Invalid workspace update.' });
+    return;
+  }
+  const { id: _id, ownerId: _owner, uid: _uid, parentId: _parent, createdAt: _created, updatedAt: _updated, ...patch } = req.body;
+  try {
+    const row = await dbQueryOne<{ id: string; data: Record<string, unknown>; created_at: string; updated_at: string }>(
+      `UPDATE workspace_records SET data = data || $1::jsonb, updated_at = NOW()
+       WHERE owner_id = $2 AND collection = $3 AND id = $4
+       RETURNING id, data, created_at, updated_at`,
+      [JSON.stringify(patch), ownerId, collection, id],
+    );
+    if (!row) {
+      res.status(404).json({ error: 'Workspace record not found.' });
+      return;
+    }
+    res.json({ record: { ...row.data, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at } });
+  } catch (error) {
+    console.error('Workspace update failed:', error);
+    res.status(503).json({ error: 'Could not update this workspace record.' });
+  }
+});
+
+app.delete('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  const collection = workspaceCollection(req.params['collection']);
+  const ownerId = req.firebaseUser?.uid;
+  const id = req.params['id'];
+  if (!collection || !ownerId || !id) {
+    res.status(400).json({ error: 'Invalid workspace delete request.' });
+    return;
+  }
+  try {
+    const deleted = await dbQueryOne<{ id: string }>(
+      'DELETE FROM workspace_records WHERE owner_id = $1 AND collection = $2 AND id = $3 RETURNING id',
+      [ownerId, collection, id],
+    );
+    if (!deleted) {
+      res.status(404).json({ error: 'Workspace record not found.' });
+      return;
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Workspace delete failed:', error);
+    res.status(503).json({ error: 'Could not delete this workspace record.' });
   }
 });
 
