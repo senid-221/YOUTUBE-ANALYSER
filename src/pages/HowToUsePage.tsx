@@ -27,20 +27,20 @@ export default function HowToUsePage() {
     ? [
         ['DATABASE_URL', 'Neon PostgreSQL connection string. Keep it server-side and private.'],
         ['GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', 'Google Cloud OAuth web-client credentials for sign-in and YouTube consent.'],
-        ['GOOGLE_CALLBACK_URL', 'https://YOUR-RENDER-SERVICE.onrender.com/auth/callback'],
+        ['GOOGLE_CALLBACK_URL', 'https://YOUR-DOMAIN/auth/callback'],
         ['GEMINI_API_KEY', 'Enables real Gemini-powered analysis and writing tools.'],
         ['YOUTUBE_API_KEY', 'Used for public YouTube Data API lookups; private channel analytics still require user OAuth.'],
         ['SESSION_SECRET / ENCRYPTION_KEY', 'Protect application sessions and stored OAuth tokens.'],
-        ['APP_URL', 'Your public Render service URL, including https://.'],
+        ['APP_URL', 'Your public Hostinger domain, including https://.'],
       ]
     : [
         ['DATABASE_URL', 'Aderesi yo guhuza Neon PostgreSQL. Igomba kuguma kuri server, ntishyirwe muri frontend.'],
         ['GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', 'Credentials za Google Cloud OAuth Web Application zo kwinjira no guhuza YouTube.'],
-        ['GOOGLE_CALLBACK_URL', 'https://YOUR-RENDER-SERVICE.onrender.com/auth/callback'],
+        ['GOOGLE_CALLBACK_URL', 'https://YOUR-DOMAIN/auth/callback'],
         ['GEMINI_API_KEY', 'Ifungura isesengura n’ibikoresho byo kwandika bikoresha Gemini nyayo.'],
         ['YOUTUBE_API_KEY', 'Ikoreshwa mu gushaka amakuru rusange ya YouTube; analytics yihariye isaba OAuth y’ukoresha.'],
         ['SESSION_SECRET / ENCRYPTION_KEY', 'Birinda sessions n’amakuru ya OAuth abitswe.'],
-        ['APP_URL', 'URL ya Render yawe itangizwa na https://.'],
+        ['APP_URL', 'URL ya domain yawe iri kuri Hostinger, itangizwa na https://.'],
       ];
 
   return (
@@ -76,7 +76,7 @@ export default function HowToUsePage() {
         <section className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-6">
           <div className="mb-4 flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-blue-300" />
-            <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Admin setup: Render environment variables' : 'Igenamiterere: Environment variables za Render'}</h2>
+            <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Hostinger setup: environment variables' : 'Igenamiterere: Environment variables za Hostinger'}</h2>
           </div>
           <div className="space-y-3">
             {setup.map(([name, description]) => (
@@ -86,7 +86,7 @@ export default function HowToUsePage() {
               </div>
             ))}
           </div>
-          <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{isEn ? 'Never paste secrets into chat, frontend code, or GitHub. Set them in Render → Environment. The callback URL must exactly match the authorized redirect URI in Google Cloud.' : 'Ntushyire secrets muri chat, frontend cyangwa GitHub. Zishyire muri Render → Environment. Callback URL igomba guhura neza na redirect URI yemerewe muri Google Cloud.'}</p>
+          <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{isEn ? 'Never paste secrets into chat, frontend code, or GitHub. Set them in Hostinger → Websites → your Node.js app → Environment variables. The callback URL must exactly match the authorized redirect URI in Google Cloud.' : 'Ntushyire secrets muri chat, frontend cyangwa GitHub. Zishyire muri Hostinger → Websites → Node.js app yawe → Environment variables. Callback URL igomba guhura neza na redirect URI yemerewe muri Google Cloud.'}</p>
         </section>
 
         <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
