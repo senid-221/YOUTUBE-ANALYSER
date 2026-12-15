@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, CircleHelp, ExternalLink, KeyRound, Link2, ShieldCheck, Youtube } from 'lucide-react';
+import { BookOpen, CircleHelp, ExternalLink, KeyRound, ShieldCheck, Youtube } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { useWorkspace } from '../context/WorkspaceContext';
