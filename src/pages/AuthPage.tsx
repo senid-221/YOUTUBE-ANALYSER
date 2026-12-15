@@ -16,7 +16,6 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('');
   const [showReset, setShowReset] = useState(false);
   const [resetToken, setResetToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get('resetToken'));
-  const [resetCompleted, setResetCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,7 +44,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setError(null);
     setNotice(null);
 
-    if (!email.trim() || (!showReset && password.length < 6)) {
+    if ((!resetToken && !email.trim()) || ((!showReset || resetToken) && password.length < 6)) {
       setError(
         isEn
           ? 'Enter a valid email and a password of at least 6 characters.'
@@ -67,7 +66,6 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         if (!response.ok) throw new Error(result.error || 'Password reset failed.');
         setNotice(result.message || (isEn ? 'Password updated.' : 'Ijambobanga ryahinduwe.'));
         setResetToken(null);
-        setResetCompleted(true);
         window.history.replaceState({}, '', '/login');
       } else if (showReset) {
         const response = await fetch('/api/auth/password/forgot', {
@@ -309,7 +307,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {showReset && (
               <button
                 type="button"
-                onClick={() => { setShowReset(false); setResetToken(null); setResetCompleted(false); }}
+                onClick={() => { setShowReset(false); setResetToken(null); }}
                 className="w-full text-xs text-slate-400 hover:text-slate-200 py-1"
               >
                 {isEn ? 'Back to sign in' : 'Subira aho winjirira'}
