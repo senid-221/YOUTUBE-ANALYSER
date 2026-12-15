@@ -1,7 +1,5 @@
 import { neon } from '@neondatabase/serverless';
 
-type DatabaseRow = Record<string, unknown>;
-
 let cachedSql: ReturnType<typeof neon> | null = null;
 
 function getSql() {
@@ -19,7 +17,7 @@ function getSql() {
  * driver. Values must always be supplied through the params array; never
  * interpolate user input into SQL text.
  */
-export async function dbQuery<T extends DatabaseRow = DatabaseRow>(
+export async function dbQuery<T = Record<string, unknown>>(
   statement: string,
   params: unknown[] = [],
 ): Promise<T[]> {
@@ -27,7 +25,7 @@ export async function dbQuery<T extends DatabaseRow = DatabaseRow>(
   return (await sql.query(statement, params)) as T[];
 }
 
-export async function dbQueryOne<T extends DatabaseRow = DatabaseRow>(
+export async function dbQueryOne<T = Record<string, unknown>>(
   statement: string,
   params: unknown[] = [],
 ): Promise<T | null> {
