@@ -74,7 +74,18 @@ export default function HowToUsePage() {
         </section>
 
         <section className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
+          <div className="mb-3 flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-blue-300" />
+            <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Hostinger deployment settings' : 'Igenamiterere rya deployment kuri Hostinger'}</h2>
+          </div>
+          <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Framework</p><p className="mt-1 text-slate-400">Vite + Express (Node.js Web App)</p></div>
+            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Node.js</p><p className="mt-1 text-slate-400">22.x or 24.x</p></div>
+            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Build command</p><code className="mt-1 block break-all text-blue-200">bun run build</code></div>
+            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Start / entry file</p><code className="mt-1 block break-all text-blue-200">node server.js</code><code className="mt-1 block break-all text-blue-200">server.js</code></div>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">{isEn ? 'Choose Node.js runtime and Bun package manager if Hostinger detects bun.lock. The app listens on the PORT supplied by Hostinger. Use the Hostinger Node.js Web App deployment flow, not a static-only upload.' : 'Hitamo Node.js runtime na Bun package manager niba Hostinger ibonye bun.lock. App yumva PORT itangwa na Hostinger. Koresha uburyo bwa Node.js Web App, ntukore static-only upload.'}</p>
+          <div className="mb-4 mt-6 flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-blue-300" />
             <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Hostinger setup: environment variables' : 'Igenamiterere: Environment variables za Hostinger'}</h2>
           </div>
