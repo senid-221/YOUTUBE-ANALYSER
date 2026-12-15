@@ -103,6 +103,10 @@ CREATE TABLE IF NOT EXISTS stripe_webhook_events (
 -- the application (do not rely on a database extension/cron being enabled).
 
 
+-- Backward-compatible migration for databases created before password sign-in was added.
+ALTER TABLE app_users ALTER COLUMN google_sub DROP NOT NULL;
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
 -- Email/password accounts use one-time, hashed verification and recovery tokens.
 CREATE TABLE IF NOT EXISTS email_auth_tokens (
   token_hash TEXT PRIMARY KEY,
