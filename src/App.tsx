@@ -21,6 +21,7 @@ import ReportsPage from './pages/ReportsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import SettingsPage from './pages/SettingsPage';
 import BillingPage from './pages/BillingPage';
+import HowToUsePage from './pages/HowToUsePage';
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/login" element={<AuthPage mode="login" />} />
             <Route path="/register" element={<AuthPage mode="register" />} />
 
+            <Route path="/how-to-use" element={<RequireWorkspace><HowToUsePage /></RequireWorkspace>} />
             <Route path="/dashboard" element={<RequireWorkspace><DashboardPage /></RequireWorkspace>} />
             <Route path="/channels" element={<RequireWorkspace><ChannelsPage /></RequireWorkspace>} />
             <Route path="/channels/analyzer" element={<RequireWorkspace><ChannelAnalyzerPage /></RequireWorkspace>} />
