@@ -141,13 +141,11 @@ export function requireAuthenticatedAppUser(
   res: Response,
   next: NextFunction,
 ): void {
-  // During the staged migration, accept either a Neon app session or a verified
-  // legacy Firebase token. Firebase is removed only after the frontend is migrated.
-  if (!req.firebaseUser?.uid) {
+  if (!req.appUser?.id) {
     res.status(401).json({ error: 'Authentication required. Please sign in with Google.', code: 'AUTH_REQUIRED' });
     return;
   }
-  if (!req.firebaseUser.email_verified) {
+  if (!req.appUser.email_verified) {
     res.status(403).json({ error: 'Please use a verified Google account.', code: 'EMAIL_NOT_VERIFIED' });
     return;
   }
