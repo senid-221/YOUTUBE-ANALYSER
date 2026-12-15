@@ -8,7 +8,7 @@ const SESSION_TTL_DAYS = 30;
 
 export interface AppUser {
   id: string;
-  google_sub: string;
+  google_sub: string | null;
   email: string;
   email_verified: boolean;
   display_name: string;
@@ -19,8 +19,8 @@ export interface AppUser {
 
 export interface AuthenticatedRequest extends Request {
   appUser?: AppUser;
-  /** Compatibility bridge for existing API handlers while Firebase UID usage is migrated. */
-  firebaseUser?: {
+  /** Authenticated app-session identity used by existing owner-scoped API handlers. */
+  appSessionUser?: {
     uid: string;
     email?: string;
     email_verified: boolean;
@@ -115,7 +115,7 @@ export async function revokeAppSession(token: string) {
   await dbQuery('DELETE FROM app_sessions WHERE token_hash = $1', [sha256(token)]);
 }
 
-export async function optionalFirebaseAuth(
+export async function optionalAppSessionAuth(
   req: AuthenticatedRequest,
   _res: Response,
   next: NextFunction,
@@ -126,7 +126,7 @@ export async function optionalFirebaseAuth(
       const user = await findAppUserForSession(token);
       if (user) {
         req.appUser = user;
-        req.firebaseUser = { uid: user.id, email: user.email, email_verified: user.email_verified };
+        req.appSessionUser = { uid: user.id, email: user.email, email_verified: user.email_verified };
         await dbQuery('UPDATE app_sessions SET last_seen_at = NOW() WHERE token_hash = $1', [sha256(token)]);
       }
     }
@@ -136,7 +136,7 @@ export async function optionalFirebaseAuth(
   }
 }
 
-export function requireVerifiedFirebaseAuth(
+export function requireAuthenticatedAppUser(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
