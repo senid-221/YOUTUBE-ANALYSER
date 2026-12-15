@@ -22,6 +22,9 @@ import {
   saveYouTubeSession,
 } from './server/oauthHelpers.ts';
 import {
+  optionalFirebaseAuth as optionalLegacyFirebaseAuth,
+} from './server/firebaseAdmin.ts';
+import {
   APP_OAUTH_NONCE_COOKIE,
   APP_SESSION_COOKIE,
   consumeGoogleOAuthState,
@@ -138,7 +141,7 @@ app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req
 
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
-app.use(optionalFirebaseAuth);
+app.use(optionalFirebaseAuth, optionalLegacyFirebaseAuth);
 
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
