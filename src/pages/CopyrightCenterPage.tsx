@@ -4,7 +4,7 @@ import { AppShell } from '../components/AppShell';
 import { CopyButton } from '../components/CopyButton';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
-import type { CopyrightCaseRecord } from '../lib/firestoreStore';
+import type { CopyrightCaseRecord } from '../lib/workspaceStore';
 import { toAiLanguageName } from '../utils/languageLogic';
 
 interface CopyrightAssistance {
