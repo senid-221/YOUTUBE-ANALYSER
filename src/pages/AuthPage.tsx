@@ -16,7 +16,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const location = useLocation();
   const { aiLanguage } = useWorkspace();
   const isEn = aiLanguage === 'en';
-  const redirectTarget = (location.state as { from?: string } | null)?.from || '/dashboard';
+  const redirectTarget = (location.state as { from?: string } | null)?.from || '/channels/analyzer';
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
