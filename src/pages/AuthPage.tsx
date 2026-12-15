@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { KeyRound, Mail } from 'lucide-react';
 import { BilingualPillToggle } from '../components/BilingualPillToggle';
 import { BrandLogo } from '../components/Logo';
@@ -13,7 +13,6 @@ import {
 
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const { aiLanguage } = useWorkspace();
   const isEn = aiLanguage === 'en';
   const redirectTarget = '/channels/analyzer';
