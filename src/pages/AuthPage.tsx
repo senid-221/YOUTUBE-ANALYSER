@@ -4,11 +4,6 @@ import { KeyRound, Mail } from 'lucide-react';
 import { BilingualPillToggle } from '../components/BilingualPillToggle';
 import { BrandLogo } from '../components/Logo';
 import { useWorkspace } from '../context/WorkspaceContext';
-import {
-  resetUserPassword,
-  signInWithEmail,
-  signUpWithEmail,
-} from '../lib/firebase';
 
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const navigate = useNavigate();
@@ -20,6 +15,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showReset, setShowReset] = useState(false);
+  const [resetToken, setResetToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get('resetToken'));
+  const [resetCompleted, setResetCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -59,13 +56,29 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
     setBusy(true);
     try {
-      if (showReset) {
-        await resetUserPassword(email.trim());
-        setNotice(
-          isEn
-            ? 'A password reset link has been sent to your email.'
-            : 'Ihuza ryo guhindura ijambobanga ryoherejwe kuri imeyili yawe.',
-        );
+      if (resetToken) {
+        const response = await fetch('/api/auth/password/reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ token: resetToken, password }),
+        });
+        const result = await response.json() as { error?: string; message?: string };
+        if (!response.ok) throw new Error(result.error || 'Password reset failed.');
+        setNotice(result.message || (isEn ? 'Password updated.' : 'Ijambobanga ryahinduwe.'));
+        setResetToken(null);
+        setResetCompleted(true);
+        window.history.replaceState({}, '', '/login');
+      } else if (showReset) {
+        const response = await fetch('/api/auth/password/forgot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const result = await response.json() as { error?: string; message?: string };
+        if (!response.ok) throw new Error(result.error || 'Password recovery failed.');
+        setNotice(result.message || (isEn ? 'Check your email for a reset link.' : 'Reba imeyili yawe ku ihuza ryo guhindura ijambobanga.'));
         setShowReset(false);
       } else if (mode === 'register') {
         if (!displayName.trim()) {
@@ -77,23 +90,29 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           setBusy(false);
           return;
         }
-        await signUpWithEmail(email.trim(), password, displayName.trim());
-        navigate(redirectTarget, { replace: true });
+        const response = await fetch('/api/auth/password/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ email: email.trim(), password, displayName: displayName.trim() }),
+        });
+        const result = await response.json() as { error?: string; message?: string };
+        if (!response.ok) throw new Error(result.error || 'Account registration failed.');
+        setNotice(result.message || (isEn ? 'Check your email to verify your account.' : 'Reba imeyili yawe wemeze konti.'));
       } else {
-        await signInWithEmail(email.trim(), password);
+        const response = await fetch('/api/auth/password/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ email: email.trim(), password }),
+        });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(result.error || 'Sign in failed.');
         navigate(redirectTarget, { replace: true });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : isEn ? 'Sign in failed.' : 'Kwinjira byanze.';
-      if (msg.includes('operation-not-allowed')) {
-        setError(
-          isEn
-            ? 'Email sign-in is not enabled in Firebase. Use "Continue with Google".'
-            : 'Kwinjira ukoresheje imeyili ntibirafungurwa muri Firebase. Koresha "Komeza na Google".',
-        );
-      } else {
-        setError(msg);
-      }
+      setError(msg);
     } finally {
       setBusy(false);
     }
@@ -120,7 +139,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <div className="bg-[#0E1525] border border-slate-800 rounded-xl p-6 sm:p-8 space-y-6">
           <div>
             <h1 className="text-2xl font-semibold text-slate-50">
-              {showReset
+              {resetToken
+                ? isEn ? 'Choose a New Password' : 'Hitamo Ijambobanga Rishya'
+                : showReset
                 ? isEn
                   ? 'Reset Password'
                   : 'Hindura Ijambobanga'
@@ -133,7 +154,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                     : 'Injira muri CreatorPilot AI'}
             </h1>
             <p className="text-sm text-slate-400 mt-1.5">
-              {showReset
+              {resetToken
+                ? isEn ? 'Enter your new password to finish resetting your account.' : 'Andika ijambobanga rishya urangize guhindura irya konti.'
+                : showReset
                 ? isEn
                   ? 'We will send a password reset link to your email.'
                   : 'Tuzohereza ihuza ryo guhindura ijambobanga kuri imeyili yawe.'
@@ -143,7 +166,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             </p>
           </div>
 
-          {!showReset && (
+          {!showReset && !resetToken && (
             <>
               <button
                 type="button"
@@ -208,7 +231,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 <input
                   id="auth-email"
                   type="email"
-                  required
+                  required={!resetToken}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
@@ -217,11 +240,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               </div>
             </div>
 
-            {!showReset && (
+            {(!showReset || Boolean(resetToken)) && (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300">
-                    {isEn ? 'Password' : 'Ijambobanga'}
+                    {resetToken ? (isEn ? 'New Password' : 'Ijambobanga Rishya') : (isEn ? 'Password' : 'Ijambobanga')}
                   </label>
                   {mode === 'login' && (
                     <button
@@ -286,7 +309,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {showReset && (
               <button
                 type="button"
-                onClick={() => setShowReset(false)}
+                onClick={() => { setShowReset(false); setResetToken(null); setResetCompleted(false); }}
                 className="w-full text-xs text-slate-400 hover:text-slate-200 py-1"
               >
                 {isEn ? 'Back to sign in' : 'Subira aho winjirira'}
