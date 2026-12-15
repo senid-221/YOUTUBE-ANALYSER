@@ -564,6 +564,7 @@ app.get('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: A
     );
     res.json({ records: rows.map((row) => ({
       ...row.data,
+      ...(collection === 'users' ? { uid: ownerId } : {}),
       id: row.id,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -595,7 +596,7 @@ app.post('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: 
       [id, ownerId, collection, parentId, JSON.stringify(data)],
     );
     if (!row) throw new Error('No workspace row returned.');
-    res.json({ record: { ...row.data, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at } });
+    res.json({ record: { ...row.data, ...(collection === 'users' ? { uid: ownerId } : {}), id: row.id, createdAt: row.created_at, updatedAt: row.updated_at } });
   } catch (error) {
     console.error('Workspace save failed:', error);
     res.status(503).json({ error: 'Could not save this workspace record.' });
