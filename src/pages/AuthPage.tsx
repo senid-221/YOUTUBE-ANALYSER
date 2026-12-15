@@ -7,7 +7,6 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import {
   resetUserPassword,
   signInWithEmail,
-  signInWithGoogle,
   signUpWithEmail,
 } from '../lib/firebase';
 
@@ -30,8 +29,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setNotice(null);
     setBusy(true);
     try {
-      await signInWithGoogle();
-      navigate(redirectTarget, { replace: true });
+      window.location.assign(`/api/auth/google?returnTo=${encodeURIComponent(redirectTarget)}`);
     } catch (err) {
       setError(
         err instanceof Error
