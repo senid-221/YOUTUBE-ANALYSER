@@ -6,8 +6,9 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS app_users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  google_sub TEXT NOT NULL UNIQUE,
+  google_sub TEXT UNIQUE,
   email TEXT NOT NULL,
+  password_hash TEXT,
   email_verified BOOLEAN NOT NULL DEFAULT FALSE,
   display_name TEXT NOT NULL DEFAULT '',
   avatar_url TEXT,
@@ -100,3 +101,15 @@ CREATE TABLE IF NOT EXISTS stripe_webhook_events (
 
 -- Remove expired transient authentication state and sessions periodically from
 -- the application (do not rely on a database extension/cron being enabled).
+
+
+-- Email/password accounts use one-time, hashed verification and recovery tokens.
+CREATE TABLE IF NOT EXISTS email_auth_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS email_auth_tokens_user_purpose_idx
+  ON email_auth_tokens (user_id, purpose);
