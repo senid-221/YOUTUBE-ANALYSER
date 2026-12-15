@@ -7,8 +7,6 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, logOutUser } from '../lib/firebase';
 import { apiFetch } from '../lib/apiClient';
 import {
   createContentPlanRecord,
@@ -70,9 +68,17 @@ export interface BillingSubscriptionStatus {
   cancelAtPeriodEnd: boolean;
 }
 
+export interface WorkspaceUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  emailVerified: boolean;
+  photoURL?: string | null;
+}
+
 interface WorkspaceContextValue {
   authReady: boolean;
-  user: User | null;
+  user: WorkspaceUser | null;
   exitWorkspace: () => Promise<void>;
   reloadWorkspace: () => Promise<void>;
   profile: UserProfileRecord | null;
@@ -136,7 +142,7 @@ const DEFAULT_BILLING_STATUS: BillingSubscriptionStatus = {
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<WorkspaceUser | null>(null);
   const [aiLanguage, setAiLanguageState] = useState<AppLanguage>(() => getStoredAppLanguage());
   const aiLanguageRef = useRef<AppLanguage>(aiLanguage);
   aiLanguageRef.current = aiLanguage;
@@ -178,7 +184,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [aiLanguage]);
 
   const refreshBillingStatus = useCallback(async () => {
-    const currentUser = auth.currentUser;
+    const currentUser = user;
     if (!currentUser || !currentUser.emailVerified) {
       setBillingStatus(DEFAULT_BILLING_STATUS);
       return;
@@ -192,7 +198,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch {
       // Keep current billing status on transient error
     }
-  }, []);
+  }, [user]);
 
   const refreshYouTubeStatus = useCallback(async () => {
     try {
@@ -309,7 +315,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch {
       // Keep current status on transient error
     }
-  }, []);
+  }, [user]);
 
   const disconnectYouTube = useCallback(async () => {
     await apiFetch('/api/oauth/youtube/disconnect', { method: 'POST' });
@@ -318,7 +324,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [refreshYouTubeStatus]);
 
   const loadWorkspaceForUser = useCallback(
-    async (targetUser: User) => {
+    async (targetUser: WorkspaceUser) => {
       setLoadingData(true);
       setDataError(null);
       try {
@@ -383,22 +389,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const reloadWorkspace = useCallback(async () => {
-    const current = auth.currentUser;
-    if (current) {
-      setUser(current);
-      if (current.emailVerified) {
-        await loadWorkspaceForUser(current);
-      }
-    }
+    const response = await apiFetch('/api/auth/me');
+    if (!response.ok) { setUser(null); return; }
+    const data = await response.json() as { user: { id: string; email: string; emailVerified: boolean; displayName: string; photoURL?: string | null } };
+    const current: WorkspaceUser = { uid: data.user.id, email: data.user.email, emailVerified: data.user.emailVerified, displayName: data.user.displayName, photoURL: data.user.photoURL };
+    setUser(current);
+    if (current.emailVerified) await loadWorkspaceForUser(current);
   }, [loadWorkspaceForUser]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser && nextUser.emailVerified) {
-        await loadWorkspaceForUser(nextUser);
-      } else {
+    let active = true;
+    const initializeSession = async () => {
+      try {
+        const response = await apiFetch('/api/auth/me');
+        if (!active) return;
+        if (response.ok) {
+          const data = await response.json() as { user: { id: string; email: string; emailVerified: boolean; displayName: string; photoURL?: string | null } };
+          const nextUser: WorkspaceUser = { uid: data.user.id, email: data.user.email, emailVerified: data.user.emailVerified, displayName: data.user.displayName, photoURL: data.user.photoURL };
+          setUser(nextUser);
+          if (nextUser.emailVerified) await loadWorkspaceForUser(nextUser);
+        } else {
         setProfile(null);
         setBillingStatus(DEFAULT_BILLING_STATUS);
         setChannels([]);
@@ -412,15 +422,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setCompetitors([]);
         setContentPlan([]);
         setNotifications([]);
+        }
+      } catch (error) {
+        console.error('Session initialization failed:', error);
+      } finally {
+        if (active) setAuthReady(true);
       }
-    });
-    return unsubscribe;
+    };
+    void initializeSession();
+    return () => { active = false; };
   }, [loadWorkspaceForUser]);
 
   const exitWorkspace = useCallback(async () => {
-    if (auth.currentUser) {
-      await logOutUser();
-    }
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+    setUser(null);
     setProfile(null);
     setBillingStatus(DEFAULT_BILLING_STATUS);
     setChannels([]);
