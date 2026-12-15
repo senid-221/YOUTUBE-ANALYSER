@@ -22,10 +22,19 @@ import {
   saveYouTubeSession,
 } from './server/oauthHelpers.ts';
 import {
+  APP_OAUTH_NONCE_COOKIE,
+  APP_SESSION_COOKIE,
+  consumeGoogleOAuthState,
+  createAppSession,
+  createGoogleOAuthState,
   optionalFirebaseAuth,
   requireVerifiedFirebaseAuth,
+  revokeAppSession,
+  safeReturnPath,
+  verifyGoogleIdToken,
   type AuthenticatedRequest,
-} from './server/firebaseAdmin.ts';
+} from './server/auth.ts';
+import { dbQueryOne } from './server/db/client.ts';
 import {
   constructStripeWebhookEvent,
   createBillingPortalSession,
@@ -172,6 +181,144 @@ app.get('/api/health', (_req, res) => {
       stripeConfigured: isStripeConfigured(),
     },
   });
+});
+
+// ==================================================
+// CreatorPilot Google sign-in (separate from YouTube authorization)
+// ==================================================
+const APP_AUTH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'lax' as const,
+  path: '/',
+};
+
+app.get('/api/auth/google', async (req, res) => {
+  try {
+    if (!process.env['GOOGLE_CLIENT_ID'] || !process.env['GOOGLE_CLIENT_SECRET']) {
+      res.status(503).json({ error: 'Google OAuth is not configured.', code: 'OAUTH_NOT_CONFIGURED' });
+      return;
+    }
+    const { state, nonce } = await createGoogleOAuthState(req.query['returnTo']);
+    res.cookie(APP_OAUTH_NONCE_COOKIE, nonce, {
+      ...APP_AUTH_COOKIE_OPTIONS,
+      maxAge: 10 * 60 * 1000,
+    });
+    const callbackUrl = process.env['GOOGLE_AUTH_CALLBACK_URL']?.trim()
+      || `${getAppUrl()}/auth/google/callback`;
+    const params = new URLSearchParams({
+      client_id: process.env['GOOGLE_CLIENT_ID'],
+      redirect_uri: callbackUrl,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      nonce,
+      prompt: 'select_account',
+    });
+    res.redirect(`${GOOGLE_AUTH_URL}?${params.toString()}`);
+  } catch (error) {
+    console.error('Google sign-in initialization failed:', error);
+    res.status(503).json({ error: 'Could not start Google sign-in. Check Neon DATABASE_URL.' });
+  }
+});
+
+app.get(['/auth/google/callback', '/auth/google/callback/'], async (req, res) => {
+  const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
+  const code = typeof req.query['code'] === 'string' ? req.query['code'] : '';
+  const nonce = req.cookies?.[APP_OAUTH_NONCE_COOKIE] as string | undefined;
+  res.clearCookie(APP_OAUTH_NONCE_COOKIE, APP_AUTH_COOKIE_OPTIONS);
+
+  if (req.query['error'] || !state || !code || !nonce) {
+    res.redirect(`${getAppUrl()}/login?error=google_sign_in_cancelled`);
+    return;
+  }
+
+  try {
+    const oauthState = await consumeGoogleOAuthState(state, nonce);
+    if (!oauthState) {
+      res.redirect(`${getAppUrl()}/login?error=invalid_or_expired_google_state`);
+      return;
+    }
+
+    const callbackUrl = process.env['GOOGLE_AUTH_CALLBACK_URL']?.trim()
+      || `${getAppUrl()}/auth/google/callback`;
+    const tokenResponse = await fetch(GOOGLE_TOKEN_URL, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: process.env['GOOGLE_CLIENT_ID'] || '',
+        client_secret: process.env['GOOGLE_CLIENT_SECRET'] || '',
+        code,
+        redirect_uri: callbackUrl,
+      }),
+    });
+    const tokenData = await tokenResponse.json() as {
+      id_token?: string;
+      error?: string;
+      error_description?: string;
+    };
+    if (!tokenResponse.ok || !tokenData.id_token) {
+      throw new Error(tokenData.error_description || tokenData.error || 'Google token exchange failed.');
+    }
+
+    const identity = await verifyGoogleIdToken(tokenData.id_token, nonce);
+    const user = await dbQueryOne<{ id: string }>(
+      `INSERT INTO app_users (google_sub, email, email_verified, display_name, avatar_url, last_login_at)
+       VALUES ($1, $2, TRUE, $3, $4, NOW())
+       ON CONFLICT (google_sub) DO UPDATE SET
+         email = EXCLUDED.email,
+         email_verified = TRUE,
+         display_name = EXCLUDED.display_name,
+         avatar_url = EXCLUDED.avatar_url,
+         last_login_at = NOW(),
+         updated_at = NOW()
+       RETURNING id`,
+      [identity.googleSub, identity.email, identity.displayName, identity.avatarUrl],
+    );
+    if (!user) throw new Error('Could not create or load CreatorPilot account.');
+
+    const sessionToken = await createAppSession(user.id, req);
+    res.cookie(APP_SESSION_COOKIE, sessionToken, {
+      ...APP_AUTH_COOKIE_OPTIONS,
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    res.redirect(`${getAppUrl()}${safeReturnPath(oauthState.return_path)}`);
+  } catch (error) {
+    console.error('CreatorPilot Google callback failed:', error);
+    res.redirect(`${getAppUrl()}/login?error=google_sign_in_failed`);
+  }
+});
+
+app.get('/api/auth/me', (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ authenticated: false, user: null });
+    return;
+  }
+  res.json({
+    authenticated: true,
+    user: {
+      id: req.appUser.id,
+      email: req.appUser.email,
+      emailVerified: req.appUser.email_verified,
+      displayName: req.appUser.display_name,
+      photoURL: req.appUser.avatar_url,
+      preferredLanguage: req.appUser.preferred_language,
+      plan: req.appUser.plan,
+    },
+  });
+});
+
+app.post('/api/auth/logout', async (req: AuthenticatedRequest, res) => {
+  try {
+    const token = req.cookies?.[APP_SESSION_COOKIE] as string | undefined;
+    if (token) await revokeAppSession(token);
+    res.clearCookie(APP_SESSION_COOKIE, APP_AUTH_COOKIE_OPTIONS);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('CreatorPilot logout failed:', error);
+    res.status(500).json({ error: 'Could not sign out safely.' });
+  }
 });
 
 // ==================================================
