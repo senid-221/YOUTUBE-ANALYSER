@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  BookOpen,
   Bell,
   Bot,
   CalendarDays,
@@ -51,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
         labelEn: 'AI Channel Analysis',
         icon: Activity,
       },
+      { to: '/how-to-use', labelRw: 'Uko Wakoresha', labelEn: 'How to Use', icon: BookOpen },
       { to: '/dashboard', labelRw: 'Ahabanza', labelEn: 'Dashboard', icon: LayoutDashboard },
       { to: '/channels', labelRw: 'Shene Zanjye', labelEn: 'My Channels', icon: Tv },
     ],
