@@ -572,7 +572,7 @@ app.get('/api/workspace/:collection', requireAuthenticatedAppUser, async (req: A
   }
 });
 
-app.post('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+app.post('/api/workspace/:collection', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
   const ownerId = req.appSessionUser?.uid;
   if (!collection || !ownerId || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
@@ -600,7 +600,7 @@ app.post('/api/workspace/:collection', requireVerifiedFirebaseAuth, async (req: 
   }
 });
 
-app.patch('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+app.patch('/api/workspace/:collection/:id', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
   const ownerId = req.appSessionUser?.uid;
   const id = req.params['id'];
@@ -627,7 +627,7 @@ app.patch('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (
   }
 });
 
-app.delete('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+app.delete('/api/workspace/:collection/:id', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
   const collection = workspaceCollection(req.params['collection']);
   const ownerId = req.appSessionUser?.uid;
   const id = req.params['id'];
@@ -654,7 +654,7 @@ app.delete('/api/workspace/:collection/:id', requireVerifiedFirebaseAuth, async 
 // ==================================================
 // Google / YouTube OAuth 2.0 Flow (Server-Side)
 // ==================================================
-app.get('/api/oauth/youtube/url', requireVerifiedFirebaseAuth, (_req, res) => {
+app.get('/api/oauth/youtube/url', requireAuthenticatedAppUser, (_req, res) => {
   const clientId = process.env['GOOGLE_CLIENT_ID'];
   if (!clientId) {
     res.status(400).json({
@@ -780,7 +780,7 @@ app.get('/api/oauth/youtube/status', (req: AuthenticatedRequest, res) => {
   });
 });
 
-app.post('/api/oauth/youtube/disconnect', requireVerifiedFirebaseAuth, (req, res) => {
+app.post('/api/oauth/youtube/disconnect', requireAuthenticatedAppUser, (req, res) => {
   if (!isAllowedRequestOrigin(req.headers.origin)) {
     res.status(403).json({ error: 'Forbidden origin' });
     return;
@@ -794,7 +794,7 @@ app.post('/api/oauth/youtube/disconnect', requireVerifiedFirebaseAuth, (req, res
 // ==================================================
 // YouTube Data API v3 & Analytics API v2 Proxy Routes
 // ==================================================
-app.get('/api/youtube/my-channels', requireVerifiedFirebaseAuth, async (req, res) => {
+app.get('/api/youtube/my-channels', requireAuthenticatedAppUser, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const accessToken = await getValidYouTubeAccessToken(sid);
   if (!accessToken) {
@@ -812,7 +812,7 @@ app.get('/api/youtube/my-channels', requireVerifiedFirebaseAuth, async (req, res
   }
 });
 
-app.get('/api/youtube/my-videos', requireVerifiedFirebaseAuth, async (req, res) => {
+app.get('/api/youtube/my-videos', requireAuthenticatedAppUser, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const accessToken = await getValidYouTubeAccessToken(sid);
   if (!accessToken) {
@@ -843,7 +843,7 @@ app.get('/api/youtube/my-videos', requireVerifiedFirebaseAuth, async (req, res) 
   }
 });
 
-app.get('/api/youtube/public-channel', requireVerifiedFirebaseAuth, async (req, res) => {
+app.get('/api/youtube/public-channel', requireAuthenticatedAppUser, async (req, res) => {
   const query = typeof req.query['q'] === 'string' ? req.query['q'] : '';
   if (!query.trim()) {
     res.status(400).json({ error: 'Provide a channel ID, @handle, or YouTube channel URL.' });
@@ -872,7 +872,7 @@ app.get('/api/youtube/public-channel', requireVerifiedFirebaseAuth, async (req, 
   }
 });
 
-app.get('/api/youtube/analytics', requireVerifiedFirebaseAuth, async (req, res) => {
+app.get('/api/youtube/analytics', requireAuthenticatedAppUser, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const accessToken = await getValidYouTubeAccessToken(sid);
   if (!accessToken) {
@@ -902,7 +902,7 @@ app.get('/api/youtube/analytics', requireVerifiedFirebaseAuth, async (req, res) 
   }
 });
 
-app.get('/api/youtube/trending', requireVerifiedFirebaseAuth, async (req, res) => {
+app.get('/api/youtube/trending', requireAuthenticatedAppUser, async (req, res) => {
   const regionCode = typeof req.query['region'] === 'string' ? req.query['region'] : 'US';
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const accessToken = await getValidYouTubeAccessToken(sid);
@@ -945,7 +945,7 @@ const auditSchema = z.object({
     .max(25),
 });
 
-app.post('/api/ai/channel-audit', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/channel-audit', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = auditSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid channel audit payload', details: parsed.error.flatten() });
@@ -969,7 +969,7 @@ const reusedSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/reused-content', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/reused-content', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = reusedSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid input for reused content check' });
@@ -999,7 +999,7 @@ const copyrightSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/copyright-assist', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/copyright-assist', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = copyrightSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Please supply valid notification text and video title.' });
@@ -1026,7 +1026,7 @@ const growthSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/growth-optimize', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/growth-optimize', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = growthSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid growth optimization metrics.' });
@@ -1054,7 +1054,7 @@ const seoSchema = z.object({
   links: z.string().max(1000).optional(),
 });
 
-app.post('/api/ai/seo-generate', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/seo-generate', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = seoSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Topic and primary keyword are required.' });
@@ -1087,7 +1087,7 @@ const competitorGapSchema = z.object({
     .max(10),
 });
 
-app.post('/api/ai/competitor-gap', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/competitor-gap', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = competitorGapSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Add at least one competitor channel to analyze gaps.' });
@@ -1110,7 +1110,7 @@ const contentPlanSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/content-plan', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/content-plan', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = contentPlanSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid content planning parameters.' });
@@ -1125,7 +1125,7 @@ app.post('/api/ai/content-plan', requireVerifiedFirebaseAuth, async (req, res) =
   }
 });
 
-app.get('/api/ai/trends/cached', requireVerifiedFirebaseAuth, (req, res) => {
+app.get('/api/ai/trends/cached', requireAuthenticatedAppUser, (req, res) => {
   const requestedLang = getRequestAiLanguage(req);
   const matching =
     cachedDailyTrends && cachedDailyTrends.language === requestedLang ? cachedDailyTrends : null;
@@ -1138,7 +1138,7 @@ const trendsSchema = z.object({
   language: z.string().min(2).max(60).optional(),
 });
 
-app.post('/api/ai/trends', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/trends', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = trendsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Specify niche, country, and language.' });
@@ -1168,7 +1168,7 @@ const chatSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/chat', requireVerifiedFirebaseAuth, async (req, res) => {
+app.post('/api/ai/chat', requireAuthenticatedAppUser, async (req, res) => {
   const parsed = chatSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Message cannot be empty.' });
@@ -1196,7 +1196,7 @@ app.post('/api/ai/chat', requireVerifiedFirebaseAuth, async (req, res) => {
 // ==================================================
 // Stripe Billing & Subscriptions
 // ==================================================
-app.get('/api/billing/status', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+app.get('/api/billing/status', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
   try {
     const status = await getUserSubscriptionStatus(req.appSessionUser!.uid);
     res.json(status);
@@ -1211,7 +1211,7 @@ const checkoutSchema = z.object({
 
 app.post(
   '/api/billing/create-checkout-session',
-  requireVerifiedFirebaseAuth,
+  requireAuthenticatedAppUser,
   async (req: AuthenticatedRequest, res) => {
     const parsed = checkoutSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1245,7 +1245,7 @@ const verifySessionSchema = z.object({
 
 app.post(
   '/api/billing/verify-session',
-  requireVerifiedFirebaseAuth,
+  requireAuthenticatedAppUser,
   async (req: AuthenticatedRequest, res) => {
     const parsed = verifySessionSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1268,7 +1268,7 @@ app.post(
 
 app.post(
   '/api/billing/portal-session',
-  requireVerifiedFirebaseAuth,
+  requireAuthenticatedAppUser,
   async (req: AuthenticatedRequest, res) => {
     try {
       const portal = await createBillingPortalSession({
@@ -1286,7 +1286,7 @@ app.post(
 
 app.post(
   '/api/notifications/test-email',
-  requireVerifiedFirebaseAuth,
+  requireAuthenticatedAppUser,
   (req: AuthenticatedRequest, res) => {
     const smtpHost = process.env['SMTP_HOST'];
     const smtpUser = process.env['SMTP_USER'];
