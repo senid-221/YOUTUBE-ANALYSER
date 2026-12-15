@@ -3,7 +3,7 @@ import { CalendarDays, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
-import type { ContentPlanRecord } from '../lib/firestoreStore';
+import type { ContentPlanRecord } from '../lib/workspaceStore';
 import { toAiLanguageName } from '../utils/languageLogic';
 
 export default function ContentPlannerPage() {
