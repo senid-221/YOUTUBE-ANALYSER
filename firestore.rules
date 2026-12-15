@@ -1,0 +1,449 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list && listVal.size() <= maxItems && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'timezone', 'niche', 'country',
+          'language', 'plan', 'emailAlerts', 'weeklyDigest', 'copyrightAlerts',
+          'trendAlerts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'timezone', 'niche', 'country',
+          'language', 'plan', 'emailAlerts', 'weeklyDigest', 'copyrightAlerts',
+          'trendAlerts', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.timezone is string && data.timezone.size() <= 80
+        && data.niche is string && data.niche.size() <= 120
+        && data.country is string && data.country.size() <= 10
+        && data.language is string && data.language.size() <= 20
+        && data.plan in ['free', 'pro', 'studio']
+        && data.emailAlerts is bool
+        && data.weeklyDigest is bool
+        && data.copyrightAlerts is bool
+        && data.trendAlerts is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidYoutubeChannel(data) {
+      return data.keys().hasAll([
+          'ownerId', 'youtubeChannelId', 'title', 'handle', 'subscriberCount',
+          'viewCount', 'videoCount', 'watchTimeHours', 'avgCtr', 'avgRetention',
+          'healthScore', 'isAuthorized', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'youtubeChannelId', 'title', 'handle', 'subscriberCount',
+          'viewCount', 'videoCount', 'watchTimeHours', 'avgCtr', 'avgRetention',
+          'healthScore', 'isAuthorized', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.youtubeChannelId is string && data.youtubeChannelId.size() >= 1 && data.youtubeChannelId.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.handle is string && data.handle.size() <= 80
+        && data.subscriberCount is int && data.subscriberCount >= 0
+        && data.viewCount is int && data.viewCount >= 0
+        && data.videoCount is int && data.videoCount >= 0
+        && (data.watchTimeHours is int || data.watchTimeHours is float) && data.watchTimeHours >= 0
+        && (data.avgCtr is int || data.avgCtr is float) && data.avgCtr >= 0 && data.avgCtr <= 100
+        && (data.avgRetention is int || data.avgRetention is float) && data.avgRetention >= 0 && data.avgRetention <= 100
+        && data.healthScore is int && data.healthScore >= 0 && data.healthScore <= 100
+        && data.isAuthorized is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChannelAudit(data) {
+      return data.keys().hasAll([
+          'ownerId', 'channelId', 'channelTitle', 'overallScore', 'summary', 'reportMarkdown', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'channelId', 'channelTitle', 'overallScore', 'summary', 'reportMarkdown', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 128
+        && data.channelTitle is string && data.channelTitle.size() >= 1 && data.channelTitle.size() <= 160
+        && data.overallScore is int && data.overallScore >= 0 && data.overallScore <= 100
+        && data.summary is string && data.summary.size() <= 4000
+        && data.reportMarkdown is string && data.reportMarkdown.size() <= 32000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOriginalityReport(data) {
+      return data.keys().hasAll([
+          'ownerId', 'videoTitle', 'riskLevel', 'originalityScore', 'explanation', 'evidence', 'recommendations', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'videoTitle', 'riskLevel', 'originalityScore', 'explanation', 'evidence', 'recommendations', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.videoTitle is string && data.videoTitle.size() >= 1 && data.videoTitle.size() <= 200
+        && data.riskLevel in ['low', 'moderate', 'high']
+        && data.originalityScore is int && data.originalityScore >= 0 && data.originalityScore <= 100
+        && data.explanation is string && data.explanation.size() <= 6000
+        && isValidStringList(data.evidence, 20)
+        && isValidStringList(data.recommendations, 20)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCopyrightCase(data) {
+      return data.keys().hasAll([
+          'ownerId', 'caseType', 'status', 'videoTitle', 'claimant', 'notificationText',
+          'ownershipNotes', 'draftLetter', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'caseType', 'status', 'videoTitle', 'claimant', 'notificationText',
+          'ownershipNotes', 'draftLetter', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.caseType in ['content_id_claim', 'copyright_takedown', 'copyright_strike', 'monetization_restriction']
+        && data.status in ['open', 'preparing_dispute', 'submitted', 'resolved']
+        && data.videoTitle is string && data.videoTitle.size() >= 1 && data.videoTitle.size() <= 200
+        && data.claimant is string && data.claimant.size() <= 200
+        && data.notificationText is string && data.notificationText.size() <= 8000
+        && data.ownershipNotes is string && data.ownershipNotes.size() <= 4000
+        && data.draftLetter is string && data.draftLetter.size() <= 16000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeoGeneration(data) {
+      return data.keys().hasAll([
+          'ownerId', 'topic', 'primaryKeyword', 'format', 'titles', 'description',
+          'tags', 'hashtags', 'pinnedComment', 'communityPost', 'shortsCaption', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'topic', 'primaryKeyword', 'format', 'titles', 'description',
+          'tags', 'hashtags', 'pinnedComment', 'communityPost', 'shortsCaption', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 300
+        && data.primaryKeyword is string && data.primaryKeyword.size() <= 120
+        && data.format is string && data.format.size() <= 40
+        && isValidStringList(data.titles, 15)
+        && data.description is string && data.description.size() <= 8000
+        && isValidStringList(data.tags, 40)
+        && isValidStringList(data.hashtags, 15)
+        && data.pinnedComment is string && data.pinnedComment.size() <= 2000
+        && data.communityPost is string && data.communityPost.size() <= 3000
+        && data.shortsCaption is string && data.shortsCaption.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompetitorChannel(data) {
+      return data.keys().hasAll([
+          'ownerId', 'youtubeChannelId', 'title', 'handle', 'subscriberCount',
+          'viewCount', 'videoCount', 'uploadsPerMonth', 'gapSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'youtubeChannelId', 'title', 'handle', 'subscriberCount',
+          'viewCount', 'videoCount', 'uploadsPerMonth', 'gapSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.youtubeChannelId is string && data.youtubeChannelId.size() >= 1 && data.youtubeChannelId.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.handle is string && data.handle.size() <= 80
+        && data.subscriberCount is int && data.subscriberCount >= 0
+        && data.viewCount is int && data.viewCount >= 0
+        && data.videoCount is int && data.videoCount >= 0
+        && (data.uploadsPerMonth is int || data.uploadsPerMonth is float) && data.uploadsPerMonth >= 0
+        && data.gapSummary is string && data.gapSummary.size() <= 4000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentPlanItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'topic', 'format', 'status', 'scheduledDate',
+          'primaryKeyword', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'topic', 'format', 'status', 'scheduledDate',
+          'primaryKeyword', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.topic is string && data.topic.size() <= 300
+        && data.format in ['long_form', 'shorts', 'live', 'community']
+        && data.status in ['idea', 'research', 'scriptwriting', 'recording', 'editing', 'ready_to_publish', 'published']
+        && data.scheduledDate is string && data.scheduledDate.size() <= 30
+        && data.primaryKeyword is string && data.primaryKeyword.size() <= 120
+        && data.notes is string && data.notes.size() <= 4000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiConversation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'channelContextTitle', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'channelContextTitle', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.channelContextTitle is string && data.channelContextTitle.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiMessage(data) {
+      return data.keys().hasAll(['ownerId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'content', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 24000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotificationItem(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'title', 'message', 'read', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.category in ['performance', 'copyright', 'seo', 'trend', 'upload_reminder']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.message is string && data.message.size() <= 2000
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // 1. User Profiles (PII isolated strictly to owner; no list allowed; plan locked from client upgrades)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().plan == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().plan == existing().plan
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'timezone', 'niche', 'country', 'language',
+          'emailAlerts', 'weeklyDigest', 'copyrightAlerts', 'trendAlerts', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. YouTube Channels
+    match /youtube_channels/{channelId} {
+      allow get: if isValidId(channelId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(channelId)
+        && isVerifiedUser()
+        && isValidYoutubeChannel(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(channelId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidYoutubeChannel(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'handle', 'subscriberCount', 'viewCount', 'videoCount',
+          'watchTimeHours', 'avgCtr', 'avgRetention', 'healthScore', 'isAuthorized', 'updatedAt'
+        ]);
+      allow delete: if isValidId(channelId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Channel Audits
+    match /channel_audits/{auditId} {
+      allow get: if isValidId(auditId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(auditId)
+        && isVerifiedUser()
+        && isValidChannelAudit(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(auditId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Reused Content Originality Reports
+    match /originality_reports/{reportId} {
+      allow get: if isValidId(reportId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidOriginalityReport(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(reportId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Copyright Cases (with terminal state lock once 'resolved')
+    match /copyright_cases/{caseId} {
+      allow get: if isValidId(caseId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(caseId)
+        && isVerifiedUser()
+        && isValidCopyrightCase(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(caseId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'resolved'
+        && isValidCopyrightCase(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'claimant', 'ownershipNotes', 'draftLetter', 'updatedAt'
+        ]);
+      allow delete: if isValidId(caseId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. SEO Generations
+    match /seo_generations/{genId} {
+      allow get: if isValidId(genId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(genId)
+        && isVerifiedUser()
+        && isValidSeoGeneration(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(genId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 7. Competitor Channels
+    match /competitor_channels/{competitorId} {
+      allow get: if isValidId(competitorId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(competitorId)
+        && isVerifiedUser()
+        && isValidCompetitorChannel(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(competitorId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidCompetitorChannel(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'subscriberCount', 'viewCount', 'videoCount', 'uploadsPerMonth', 'gapSummary', 'updatedAt'
+        ]);
+      allow delete: if isValidId(competitorId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 8. Content Calendar
+    match /content_calendar/{itemId} {
+      allow get: if isValidId(itemId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(itemId)
+        && isVerifiedUser()
+        && isValidContentPlanItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidContentPlanItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'topic', 'format', 'status', 'scheduledDate', 'primaryKeyword', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // 9. AI Conversations & Messages (Master Gate on parent conversation)
+    match /ai_conversations/{convId} {
+      allow get: if isValidId(convId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(convId)
+        && isVerifiedUser()
+        && isValidAiConversation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(convId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidAiConversation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']);
+      allow delete: if isValidId(convId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(convId)
+          && isValidId(messageId)
+          && isVerifiedUser()
+          && get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerId == request.auth.uid;
+        allow list: if isVerifiedUser()
+          && resource.data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(convId)
+          && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidAiMessage(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerId == request.auth.uid;
+        allow delete: if isValidId(convId)
+          && isValidId(messageId)
+          && isVerifiedUser()
+          && get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // 10. Notifications
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(notifId)
+        && isVerifiedUser()
+        && isValidNotificationItem(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notifId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidNotificationItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notifId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+  }
+}

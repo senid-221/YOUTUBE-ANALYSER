@@ -1,0 +1,862 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+import dotenv from 'dotenv';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { createServer as createViteServer } from 'vite';
+import { z } from 'zod';
+import {
+  SESSION_COOKIE_NAME,
+  STATE_COOKIE_NAME,
+  consumeOAuthState,
+  createOAuthState,
+  deleteYouTubeSession,
+  getAppUrl,
+  getValidYouTubeAccessToken,
+  getYouTubeRedirectUri,
+  getYouTubeSession,
+  isAllowedRequestOrigin,
+  renderOAuthCallbackHtml,
+  saveYouTubeSession,
+} from './server/oauthHelpers.ts';
+import {
+  optionalFirebaseAuth,
+  requireVerifiedFirebaseAuth,
+  type AuthenticatedRequest,
+} from './server/firebaseAdmin.ts';
+import {
+  constructStripeWebhookEvent,
+  createBillingPortalSession,
+  createCheckoutSession,
+  getUserSubscriptionStatus,
+  isStripeConfigured,
+  verifyCheckoutSessionForUser,
+} from './server/stripeService.ts';
+import {
+  fetchAuthorizedChannels,
+  fetchChannelRecentVideos,
+  fetchMostPopularYouTubeVideos,
+  fetchPublicChannelProfile,
+  fetchYouTubeAnalyticsReport,
+} from './server/youtubeService.ts';
+import {
+  analyzeReusedContentRisk,
+  discoverTrendsAndUpdates,
+  generateChannelAuditReport,
+  generateCompetitorGapReport,
+  generateContentPlanIdeas,
+  generateCopyrightAssistance,
+  generateGrowthOptimization,
+  generateSeoBundle,
+  resolveTargetLanguage,
+  streamCreatorAssistant,
+} from './server/geminiService.ts';
+import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';
+
+dotenv.config();
+
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const YOUTUBE_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/youtube.readonly',
+  'https://www.googleapis.com/auth/yt-analytics.readonly',
+].join(' ');
+
+interface DailyTrendCache {
+  updatedAt: string;
+  niche: string;
+  country: string;
+  language: 'Kinyarwanda' | 'English';
+  briefingMarkdown: string;
+  sources: Array<{ url: string; title: string }>;
+}
+
+let cachedDailyTrends: DailyTrendCache | null = null;
+
+async function refreshDailyTrendsBackground() {
+  if (!process.env['GEMINI_API_KEY'] || process.env['GEMINI_API_KEY'] === 'MY_GEMINI_API_KEY') {
+    return;
+  }
+  try {
+    const res = await discoverTrendsAndUpdates({
+      niche: 'YouTube Creator Economy & Tech',
+      country: 'RW',
+      language: 'Kinyarwanda',
+    });
+    cachedDailyTrends = {
+      updatedAt: res.generatedAt,
+      niche: 'YouTube Creator Economy & Tech',
+      country: 'RW',
+      language: 'Kinyarwanda',
+      briefingMarkdown: res.briefingMarkdown,
+      sources: res.sources,
+    };
+  } catch (err) {
+    console.warn('Scheduled daily trend refresh skipped:', err instanceof Error ? err.message : err);
+  }
+}
+
+const app = express();
+app.set('trust proxy', 1);
+
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  }),
+);
+
+// Stripe webhook requires the raw request body before JSON parsing
+app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  try {
+    const sig = req.headers['stripe-signature'];
+    const signatureHeader = typeof sig === 'string' ? sig : undefined;
+    const event = constructStripeWebhookEvent(req.body as Buffer, signatureHeader);
+    console.log(`Verified Stripe webhook event: ${event.type} (${event.id})`);
+    res.json({ received: true });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Invalid Stripe webhook signature',
+    });
+  }
+});
+
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+app.use(optionalFirebaseAuth);
+
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 90,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Rate limit exceeded. Please wait a moment and try again.' },
+});
+app.use('/api/', apiLimiter);
+
+const BASE_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none' as const,
+  path: '/',
+};
+
+const STATE_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none' as const,
+  path: '/auth/callback',
+};
+
+// Health Check Endpoint
+app.get('/api/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'creatorpilot-ai',
+    timestamp: new Date().toISOString(),
+    capabilities: {
+      geminiConfigured: Boolean(
+        process.env['GEMINI_API_KEY'] && process.env['GEMINI_API_KEY'] !== 'MY_GEMINI_API_KEY',
+      ),
+      youtubeOAuthConfigured: Boolean(
+        process.env['GOOGLE_CLIENT_ID'] && process.env['GOOGLE_CLIENT_SECRET'],
+      ),
+      youtubePublicKeyConfigured: Boolean(process.env['YOUTUBE_API_KEY']),
+      smtpConfigured: Boolean(process.env['SMTP_HOST'] && process.env['SMTP_USER']),
+      stripeConfigured: isStripeConfigured(),
+    },
+  });
+});
+
+// ==================================================
+// Google / YouTube OAuth 2.0 Flow (Server-Side)
+// ==================================================
+app.get('/api/oauth/youtube/url', requireVerifiedFirebaseAuth, (_req, res) => {
+  const clientId = process.env['GOOGLE_CLIENT_ID'];
+  if (!clientId) {
+    res.status(400).json({
+      error:
+        'GOOGLE_CLIENT_ID is not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Settings > Secrets to connect YouTube accounts.',
+      code: 'OAUTH_NOT_CONFIGURED',
+    });
+    return;
+  }
+
+  const { state, nonce } = createOAuthState();
+  res.cookie(STATE_COOKIE_NAME, nonce, {
+    ...STATE_COOKIE_OPTIONS,
+    maxAge: 10 * 60 * 1000,
+  });
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: getYouTubeRedirectUri(),
+    response_type: 'code',
+    scope: YOUTUBE_SCOPES,
+    access_type: 'offline',
+    prompt: 'consent',
+    include_granted_scopes: 'true',
+    state,
+  });
+
+  res.json({ url: `${GOOGLE_AUTH_URL}?${params.toString()}` });
+});
+
+app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
+  const error = typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
+  const code = typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
+  const state = typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
+  const stateNonce = req.cookies?.[STATE_COOKIE_NAME] as string | undefined;
+
+  res.clearCookie(STATE_COOKIE_NAME, STATE_COOKIE_OPTIONS);
+
+  if (error || !code || !consumeOAuthState(state, stateNonce)) {
+    res
+      .status(400)
+      .type('html')
+      .send(renderOAuthCallbackHtml(false, error || 'Invalid or expired OAuth state'));
+    return;
+  }
+
+  try {
+    const tokenResp = await fetch(GOOGLE_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: process.env['GOOGLE_CLIENT_ID'] || '',
+        client_secret: process.env['GOOGLE_CLIENT_SECRET'] || '',
+        code,
+        redirect_uri: getYouTubeRedirectUri(),
+      }),
+    });
+
+    const tokenData = (await tokenResp.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      scope?: string;
+      error?: string;
+      error_description?: string;
+    };
+
+    if (!tokenResp.ok || !tokenData.access_token) {
+      throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed');
+    }
+
+    let googleEmail: string | undefined;
+    try {
+      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      if (userInfoRes.ok) {
+        const uInfo = (await userInfoRes.json()) as { email?: string };
+        googleEmail = uInfo.email;
+      }
+    } catch {
+      // Optional userinfo enrichment
+    }
+
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    saveYouTubeSession(sessionId, {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      expiresAt: Date.now() + (tokenData.expires_in ?? 3600) * 1000,
+      scope: tokenData.scope,
+      googleEmail,
+    });
+
+    res.cookie(SESSION_COOKIE_NAME, sessionId, {
+      ...BASE_COOKIE_OPTIONS,
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    res.type('html').send(renderOAuthCallbackHtml(true));
+  } catch (err) {
+    console.error('YouTube OAuth callback error:', err);
+    res
+      .status(500)
+      .type('html')
+      .send(renderOAuthCallbackHtml(false, 'YouTube token exchange failed'));
+  }
+});
+
+app.get('/api/oauth/youtube/status', (req: AuthenticatedRequest, res) => {
+  const isVerified = Boolean(req.firebaseUser?.uid && req.firebaseUser.email_verified);
+  const sid = isVerified ? (req.cookies?.[SESSION_COOKIE_NAME] as string | undefined) : undefined;
+  const session = sid ? getYouTubeSession(sid) : null;
+  res.json({
+    connected: Boolean(session),
+    googleEmail: session?.googleEmail ?? null,
+    oauthConfigured: Boolean(
+      process.env['GOOGLE_CLIENT_ID'] && process.env['GOOGLE_CLIENT_SECRET'],
+    ),
+    redirectUri: getYouTubeRedirectUri(),
+  });
+});
+
+app.post('/api/oauth/youtube/disconnect', requireVerifiedFirebaseAuth, (req, res) => {
+  if (!isAllowedRequestOrigin(req.headers.origin)) {
+    res.status(403).json({ error: 'Forbidden origin' });
+    return;
+  }
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  deleteYouTubeSession(sid);
+  res.clearCookie(SESSION_COOKIE_NAME, BASE_COOKIE_OPTIONS);
+  res.json({ ok: true });
+});
+
+// ==================================================
+// YouTube Data API v3 & Analytics API v2 Proxy Routes
+// ==================================================
+app.get('/api/youtube/my-channels', requireVerifiedFirebaseAuth, async (req, res) => {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const accessToken = await getValidYouTubeAccessToken(sid);
+  if (!accessToken) {
+    res.status(401).json({
+      error: 'No active YouTube OAuth session. Connect your YouTube account first.',
+      code: 'YOUTUBE_NOT_CONNECTED',
+    });
+    return;
+  }
+  try {
+    const channels = await fetchAuthorizedChannels(accessToken);
+    res.json({ channels });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load channels' });
+  }
+});
+
+app.get('/api/youtube/my-videos', requireVerifiedFirebaseAuth, async (req, res) => {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const accessToken = await getValidYouTubeAccessToken(sid);
+  if (!accessToken) {
+    res.status(401).json({
+      error: 'No active YouTube OAuth session. Connect your YouTube account first.',
+      code: 'YOUTUBE_NOT_CONNECTED',
+    });
+    return;
+  }
+  try {
+    const requestedChannelId =
+      typeof req.query['channelId'] === 'string' ? req.query['channelId'].trim() : '';
+    const channels = await fetchAuthorizedChannels(accessToken);
+    const target =
+      (requestedChannelId
+        ? channels.find((c) => c.youtubeChannelId === requestedChannelId)
+        : undefined) ?? channels[0];
+
+    if (!target?.uploadsPlaylistId) {
+      res.json({ videos: [] });
+      return;
+    }
+
+    const videos = await fetchChannelRecentVideos(target.uploadsPlaylistId, { accessToken }, 20);
+    res.json({ videos, youtubeChannelId: target.youtubeChannelId });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load videos' });
+  }
+});
+
+app.get('/api/youtube/public-channel', requireVerifiedFirebaseAuth, async (req, res) => {
+  const query = typeof req.query['q'] === 'string' ? req.query['q'] : '';
+  if (!query.trim()) {
+    res.status(400).json({ error: 'Provide a channel ID, @handle, or YouTube channel URL.' });
+    return;
+  }
+
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const accessToken = await getValidYouTubeAccessToken(sid);
+  const apiKey = process.env['YOUTUBE_API_KEY'];
+
+  try {
+    const channel = await fetchPublicChannelProfile(query, { accessToken, apiKey });
+    const videos = channel.uploadsPlaylistId
+      ? await fetchChannelRecentVideos(channel.uploadsPlaylistId, { accessToken, apiKey }, 15)
+      : [];
+    const repetition = detectMetadataRepetition(videos);
+    const uploadWindows = analyzeUploadWindows(
+      videos,
+      typeof req.query['tz'] === 'string' ? req.query['tz'] : 'UTC',
+    );
+    res.json({ channel, videos, repetition, uploadWindows });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Channel lookup failed';
+    const status = msg.includes('not configured') ? 400 : 404;
+    res.status(status).json({ error: msg });
+  }
+});
+
+app.get('/api/youtube/analytics', requireVerifiedFirebaseAuth, async (req, res) => {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const accessToken = await getValidYouTubeAccessToken(sid);
+  if (!accessToken) {
+    res.status(401).json({
+      error: 'Connect your YouTube account via Google OAuth to view live YouTube Analytics.',
+      code: 'YOUTUBE_NOT_CONNECTED',
+    });
+    return;
+  }
+
+  const end = new Date();
+  const start = new Date(end.getTime() - 28 * 24 * 60 * 60 * 1000);
+  const startDate =
+    typeof req.query['startDate'] === 'string'
+      ? req.query['startDate']
+      : start.toISOString().slice(0, 10);
+  const endDate =
+    typeof req.query['endDate'] === 'string'
+      ? req.query['endDate']
+      : end.toISOString().slice(0, 10);
+
+  try {
+    const analytics = await fetchYouTubeAnalyticsReport(accessToken, startDate, endDate);
+    res.json({ analytics });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Analytics fetch failed' });
+  }
+});
+
+app.get('/api/youtube/trending', requireVerifiedFirebaseAuth, async (req, res) => {
+  const regionCode = typeof req.query['region'] === 'string' ? req.query['region'] : 'US';
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const accessToken = await getValidYouTubeAccessToken(sid);
+  const apiKey = process.env['YOUTUBE_API_KEY'];
+
+  try {
+    const videos = await fetchMostPopularYouTubeVideos(regionCode, { accessToken, apiKey });
+    res.json({ videos, regionCode });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to fetch trends' });
+  }
+});
+
+// ==================================================
+// Gemini AI Endpoints
+// ==================================================
+function getRequestAiLanguage(req: express.Request, explicitLanguage?: string) {
+  const headerVal = typeof req.headers['x-ai-language'] === 'string' ? req.headers['x-ai-language'] : undefined;
+  return resolveTargetLanguage(explicitLanguage || headerVal);
+}
+
+const auditSchema = z.object({
+  channelTitle: z.string().min(1).max(160),
+  subscribers: z.number().nonnegative(),
+  totalViews: z.number().nonnegative(),
+  videoCount: z.number().nonnegative(),
+  avgCtr: z.number().min(0).max(100).optional(),
+  avgRetention: z.number().min(0).max(100).optional(),
+  language: z.string().max(40).optional(),
+  recentVideos: z
+    .array(
+      z.object({
+        title: z.string().max(200),
+        views: z.number().nonnegative(),
+        likes: z.number().nonnegative(),
+        comments: z.number().nonnegative(),
+        publishedAt: z.string(),
+      }),
+    )
+    .max(25),
+});
+
+app.post('/api/ai/channel-audit', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = auditSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid channel audit payload', details: parsed.error.flatten() });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const report = await generateChannelAuditReport({ ...parsed.data, language });
+    res.json({ report });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Channel audit failed' });
+  }
+});
+
+const reusedSchema = z.object({
+  videoTitle: z.string().min(1).max(200),
+  description: z.string().max(5000).default(''),
+  transcript: z.string().max(12000).default(''),
+  existingTitles: z.array(z.string().max(200)).max(20).default([]),
+  productionNotes: z.string().max(4000).default(''),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/reused-content', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = reusedSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid input for reused content check' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const analysis = await analyzeReusedContentRisk({ ...parsed.data, language });
+    res.json({ analysis });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Analysis failed' });
+  }
+});
+
+const copyrightSchema = z.object({
+  caseType: z.enum([
+    'content_id_claim',
+    'copyright_takedown',
+    'copyright_strike',
+    'monetization_restriction',
+  ]),
+  videoTitle: z.string().min(1).max(200),
+  claimant: z.string().max(200).default(''),
+  notificationText: z.string().min(5).max(8000),
+  ownershipNotes: z.string().max(4000).default(''),
+  evidenceProvided: z.string().max(4000).default(''),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/copyright-assist', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = copyrightSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please supply valid notification text and video title.' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const assistance = await generateCopyrightAssistance({ ...parsed.data, language });
+    res.json({ assistance });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Copyright analysis failed' });
+  }
+});
+
+const growthSchema = z.object({
+  videoTitle: z.string().min(1).max(200),
+  impressions: z.number().nonnegative(),
+  ctr: z.number().min(0).max(100),
+  avgRetention: z.number().min(0).max(100),
+  avgViewDurationSeconds: z.number().nonnegative(),
+  trafficSources: z.string().max(1000).default(''),
+  returningVsNew: z.string().max(500).default(''),
+  notes: z.string().max(2000).default(''),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/growth-optimize', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = growthSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid growth optimization metrics.' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const optimization = await generateGrowthOptimization({ ...parsed.data, language });
+    res.json({ optimization });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Optimization failed' });
+  }
+});
+
+const seoSchema = z.object({
+  topic: z.string().min(2).max(300),
+  scriptOrNotes: z.string().max(8000).default(''),
+  category: z.string().max(80).default('Education / Tech'),
+  targetAudience: z.string().max(200).default('Creators and general viewers'),
+  language: z.string().max(40).optional(),
+  targetCountry: z.string().max(40).default('Rwanda'),
+  primaryKeyword: z.string().min(1).max(120),
+  format: z.string().max(40).default('Long-form 16:9'),
+  timestamps: z.string().max(2000).optional(),
+  links: z.string().max(1000).optional(),
+});
+
+app.post('/api/ai/seo-generate', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = seoSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Topic and primary keyword are required.' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const seo = await generateSeoBundle({ ...parsed.data, language });
+    res.json({ seo });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'SEO generation failed' });
+  }
+});
+
+const competitorGapSchema = z.object({
+  ownChannelTitle: z.string().min(1).max(160),
+  ownNiche: z.string().max(160).default('YouTube Creator'),
+  language: z.string().max(40).optional(),
+  competitors: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(160),
+        subscribers: z.number().nonnegative(),
+        views: z.number().nonnegative(),
+        videoCount: z.number().nonnegative(),
+        uploadsPerMonth: z.number().nonnegative(),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
+
+app.post('/api/ai/competitor-gap', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = competitorGapSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Add at least one competitor channel to analyze gaps.' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const report = await generateCompetitorGapReport({ ...parsed.data, language });
+    res.json({ report });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Gap analysis failed' });
+  }
+});
+
+const contentPlanSchema = z.object({
+  niche: z.string().min(2).max(160),
+  goal: z.string().min(2).max(300),
+  cadencePerWeek: z.number().min(1).max(14),
+  country: z.string().max(40).default('RW'),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/content-plan', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = contentPlanSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid content planning parameters.' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const plan = await generateContentPlanIdeas({ ...parsed.data, language });
+    res.json({ plan });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Content plan failed' });
+  }
+});
+
+app.get('/api/ai/trends/cached', requireVerifiedFirebaseAuth, (req, res) => {
+  const requestedLang = getRequestAiLanguage(req);
+  const matching =
+    cachedDailyTrends && cachedDailyTrends.language === requestedLang ? cachedDailyTrends : null;
+  res.json({ cached: matching });
+});
+
+const trendsSchema = z.object({
+  niche: z.string().min(2).max(160),
+  country: z.string().min(2).max(60),
+  language: z.string().min(2).max(60).optional(),
+});
+
+app.post('/api/ai/trends', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = trendsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Specify niche, country, and language.' });
+    return;
+  }
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const result = await discoverTrendsAndUpdates({ ...parsed.data, language });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Trend lookup failed' });
+  }
+});
+
+const chatSchema = z.object({
+  message: z.string().min(1).max(4000),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(12000),
+      }),
+    )
+    .max(20)
+    .default([]),
+  channelContext: z.string().max(4000).optional(),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/chat', requireVerifiedFirebaseAuth, async (req, res) => {
+  const parsed = chatSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Message cannot be empty.' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  try {
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    await streamCreatorAssistant({ ...parsed.data, language }, (delta) => {
+      res.write(`data: ${JSON.stringify({ type: 'delta', text: delta })}\n\n`);
+    });
+    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    res.end();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Assistant request failed';
+    res.write(`data: ${JSON.stringify({ type: 'error', error: msg })}\n\n`);
+    res.end();
+  }
+});
+
+// ==================================================
+// Stripe Billing & Subscriptions
+// ==================================================
+app.get('/api/billing/status', requireVerifiedFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const status = await getUserSubscriptionStatus(req.firebaseUser!.uid);
+    res.json(status);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load billing status' });
+  }
+});
+
+const checkoutSchema = z.object({
+  plan: z.enum(['pro', 'studio']),
+});
+
+app.post(
+  '/api/billing/create-checkout-session',
+  requireVerifiedFirebaseAuth,
+  async (req: AuthenticatedRequest, res) => {
+    const parsed = checkoutSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Choose a valid subscription plan (pro or studio).' });
+      return;
+    }
+    const email = req.firebaseUser?.email;
+    if (!email) {
+      res.status(400).json({ error: 'A verified account email is required to start billing.' });
+      return;
+    }
+    try {
+      const session = await createCheckoutSession({
+        uid: req.firebaseUser!.uid,
+        email,
+        plan: parsed.data.plan,
+        appUrl: getAppUrl(),
+      });
+      res.json(session);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to start Stripe Checkout';
+      const status = message.includes('not configured') ? 400 : 500;
+      res.status(status).json({ error: message });
+    }
+  },
+);
+
+const verifySessionSchema = z.object({
+  sessionId: z.string().min(1).max(200),
+});
+
+app.post(
+  '/api/billing/verify-session',
+  requireVerifiedFirebaseAuth,
+  async (req: AuthenticatedRequest, res) => {
+    const parsed = verifySessionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid Stripe checkout session ID.' });
+      return;
+    }
+    try {
+      const status = await verifyCheckoutSessionForUser(
+        parsed.data.sessionId,
+        req.firebaseUser!.uid,
+      );
+      res.json(status);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to verify checkout session',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/billing/portal-session',
+  requireVerifiedFirebaseAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const portal = await createBillingPortalSession({
+        uid: req.firebaseUser!.uid,
+        appUrl: getAppUrl(),
+      });
+      res.json(portal);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to open Stripe Billing Portal',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/notifications/test-email',
+  requireVerifiedFirebaseAuth,
+  (req: AuthenticatedRequest, res) => {
+    const smtpHost = process.env['SMTP_HOST'];
+    const smtpUser = process.env['SMTP_USER'];
+    if (!smtpHost || !smtpUser) {
+      res.status(400).json({
+        error:
+          'Email delivery provider is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS in environment secrets.',
+        configured: false,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      configured: true,
+      recipient: req.firebaseUser?.email || 'configured-recipient',
+      message: `SMTP provider (${smtpHost}) is configured for scheduled digests and alerts.`,
+    });
+  },
+);
+
+async function startServer() {
+  const port = Number(process.env['PORT'] || 3000);
+
+  if (process.env['NODE_ENV'] !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve('dist');
+    app.use(express.static(distPath));
+    app.get(/.*/, (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`CreatorPilot AI server listening on http://0.0.0.0:${port}`);
+    // Schedule daily YouTube policy/trend briefing cache (non-blocking)
+    setTimeout(() => {
+      void refreshDailyTrendsBackground();
+    }, 5000);
+    setInterval(() => {
+      void refreshDailyTrendsBackground();
+    }, 24 * 60 * 60 * 1000);
+  });
+}
+
+startServer();

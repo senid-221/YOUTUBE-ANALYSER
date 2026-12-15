@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0B1222" />
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#1E293B" stroke-width="2" />
+  <path
+    d="M20 18L48 32L20 46V18Z"
+    fill="url(#cp-grad)"
+  />
+  <path
+    d="M16 18L20 18V46L16 46V18Z"
+    fill="#EF4444"
+  />
+  <circle cx="44" cy="18" r="5" fill="#3B82F6" />
+  <defs>
+    <linearGradient id="cp-grad" x1="20" y1="18" x2="48" y2="46" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6" />
+      <stop offset="1" stop-color="#7C3AED" />
+    </linearGradient>
+  </defs>
+</svg>

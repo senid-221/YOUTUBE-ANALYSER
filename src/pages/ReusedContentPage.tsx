@@ -1,0 +1,380 @@
+import { useState, type FormEvent } from 'react';
+import { AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { AppShell } from '../components/AppShell';
+import { useWorkspace } from '../context/WorkspaceContext';
+import { apiFetch } from '../lib/apiClient';
+import { detectMetadataRepetition } from '../utils/analyticsLogic';
+import { toAiLanguageName } from '../utils/languageLogic';
+
+interface ReusedAnalysis {
+  riskLevel: 'low' | 'moderate' | 'high';
+  originalityScore: number;
+  explanation: string;
+  policyDistinction: string;
+  evidence: string[];
+  recommendations: string[];
+  checklist: string[];
+}
+
+export default function ReusedContentPage() {
+  const { videos, addOriginalityReport, originalityReports, aiLanguage } = useWorkspace();
+  const isEn = aiLanguage === 'en';
+
+  const riskLabel: Record<ReusedAnalysis['riskLevel'], string> = {
+    low: isEn ? 'Low Risk' : 'Ibyago Bike',
+    moderate: isEn ? 'Moderate Risk' : 'Ibyago Biringaniye',
+    high: isEn ? 'High Risk' : 'Ibyago Byinshi',
+  };
+
+  const [videoTitle, setVideoTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const [productionNotes, setProductionNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ReusedAnalysis | null>(null);
+
+  const channelRepetition = detectMetadataRepetition(videos);
+
+  const handleAnalyze = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!videoTitle.trim()) {
+      setError(
+        isEn
+          ? 'Enter the video title you want to inspect.'
+          : 'Andika umutwe w’ishusho ushaka gusuzuma.',
+      );
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await apiFetch('/api/ai/reused-content', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          videoTitle: videoTitle.trim(),
+          description: description.trim(),
+          transcript: transcript.trim(),
+          existingTitles: videos.map((v) => v.title),
+          productionNotes: productionNotes.trim(),
+          language: toAiLanguageName(aiLanguage),
+        }),
+      });
+      const data = (await res.json()) as { analysis?: ReusedAnalysis; error?: string };
+      if (!res.ok || !data.analysis) {
+        setError(
+          data.error ||
+            (isEn
+              ? 'Could not complete reused content analysis.'
+              : 'Ntibyashobotse gusuzuma amashusho yasubiwemo.'),
+        );
+        return;
+      }
+      setResult(data.analysis);
+      await addOriginalityReport({
+        videoTitle: videoTitle.trim(),
+        riskLevel: data.analysis.riskLevel,
+        originalityScore: data.analysis.originalityScore,
+        explanation: data.analysis.explanation,
+        evidence: data.analysis.evidence,
+        recommendations: data.analysis.recommendations,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : isEn ? 'Analysis failed.' : 'Isesengura ryanze.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AppShell
+      title={
+        isEn
+          ? 'Reused Content Risk Analyzer'
+          : 'Kugenzura Amashusho Yasubiwemo (Reused Content)'
+      }
+      subtitle={
+        isEn
+          ? 'Inspect titles, descriptions, and transcripts to protect YouTube Partner Program eligibility.'
+          : 'Suzuma imitwe, ubusobanuro, n’inyandiko kugira ngo wirinde ibihano bya YouTube Partner Program.'
+      }
+    >
+      <div className="mb-6 p-4 rounded-xl bg-[#0E1525] border border-slate-800/80 text-xs text-slate-300 leading-relaxed">
+        <strong className="text-slate-100">{isEn ? 'Notice:' : 'Icyitonderwa:'}</strong>{' '}
+        {isEn
+          ? 'CreatorPilot AI does not access YouTube’s private Content ID database. This analysis helps strengthen originality before monetization reviews.'
+          : 'CreatorPilot AI ntigeraho Content ID yihariye ya YouTube. Iri suzuma rigufasha kunoza umwimerere w’amashusho yawe mbere yo gusaba kwinjiza amafaranga (monetization).'}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form
+          onSubmit={handleAnalyze}
+          className="lg:col-span-6 p-6 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-4"
+        >
+          <h2 className="text-base font-semibold text-slate-100">
+            {isEn ? 'Inspect Video Originality' : 'Suzuma Umwimerere w’Ishusho'}
+          </h2>
+
+          <div>
+            <label htmlFor="rc-title" className="block text-xs font-medium text-slate-300 mb-1.5">
+              {isEn ? 'Video Title *' : 'Umutwe w’Ishusho *'}
+            </label>
+            <input
+              id="rc-title"
+              type="text"
+              required
+              value={videoTitle}
+              onChange={(e) => setVideoTitle(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'e.g. Modern color grading workflow step by step'
+                  : 'Urugero: Uko batunganya amashusho ya sinema mu buryo bugezweho'
+              }
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="rc-desc" className="block text-xs font-medium text-slate-300 mb-1.5">
+              {isEn ? 'Video Description' : 'Ubusobanuro bw’Ishusho (Description)'}
+            </label>
+            <textarea
+              id="rc-desc"
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Paste your video description to check for templated repetition...'
+                  : 'Shyiramo ubusobanuro bw’ishusho kugira ngo dusuzume ko budasa n’ubwanditswe kenshi...'
+              }
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="rc-transcript"
+              className="block text-xs font-medium text-slate-300 mb-1.5"
+            >
+              {isEn
+                ? 'Script or Transcript'
+                : 'Inyandiko cyangwa Ibyavugiwe mu Ishusho (Transcript)'}
+            </label>
+            <textarea
+              id="rc-transcript"
+              rows={4}
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Paste spoken commentary or script excerpts...'
+                  : 'Andikamo cyangwa ushyiremo amagambo avugwa mu ishusho...'
+              }
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="rc-notes" className="block text-xs font-medium text-slate-300 mb-1.5">
+              {isEn ? 'Third-Party Footage / Production Notes' : 'Ibikoresho by’Abandi Byakoreshejwe'}
+            </label>
+            <textarea
+              id="rc-notes"
+              rows={2}
+              value={productionNotes}
+              onChange={(e) => setProductionNotes(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Describe third-party clips, your original voiceover, or transformative commentary...'
+                  : 'Sobanura niba warifashishije amashusho y’abandi, ijwi ryawe, cyangwa inyigisho zawe bwite...'
+              }
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-red-950/50 border border-red-800/70 text-xs text-red-200"
+            >
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-medium text-white transition-colors"
+          >
+            {loading
+              ? isEn
+                ? 'Analyzing...'
+                : 'Birimo Gusuzumwa...'
+              : isEn
+                ? 'Analyze Reused Content Risk'
+                : 'Suzuma Ibyago bya Reused Content'}
+          </button>
+        </form>
+
+        <div className="lg:col-span-6 space-y-6">
+          <div className="p-5 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-100">
+              {isEn
+                ? `Channel Metadata Repetition Check (${videos.length} videos)`
+                : `Isuzuma ry’Imitwe Yisubiramo (${videos.length} amashusho)`}
+            </h3>
+            <div className="grid grid-cols-3 gap-3 text-xs">
+              <div>
+                <div className="text-slate-400">{isEn ? 'Similar Titles' : 'Imitwe Isa'}</div>
+                <div className="font-mono tabular-nums text-slate-100 text-base mt-0.5">
+                  {channelRepetition.duplicateTitlePairs}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">
+                  {isEn ? 'Repeated Intros' : 'Intangiriro Zisa'}
+                </div>
+                <div className="font-mono tabular-nums text-slate-100 text-base mt-0.5">
+                  {channelRepetition.repeatedDescriptionLeadCount}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">
+                  {isEn ? 'Avg Similarity' : 'Ikigereranyo cy’Isano'}
+                </div>
+                <div className="font-mono tabular-nums text-slate-100 text-base mt-0.5">
+                  {Math.round(channelRepetition.avgTitleSimilarity * 100)}%
+                </div>
+              </div>
+            </div>
+            {channelRepetition.riskSignals.length > 0 ? (
+              <ul className="text-xs text-amber-300 space-y-1 pt-2">
+                {channelRepetition.riskSignals.map((sig) => (
+                  <li key={sig} className="flex items-start gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <span>{sig}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-emerald-400 flex items-center gap-1.5 pt-1">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {isEn
+                    ? 'No excessive title or description repetition detected.'
+                    : 'Nta mitwe cyangwa ubusobanuro bwisubiramo bikabije byabonetse.'}
+                </span>
+              </p>
+            )}
+          </div>
+
+          {result ? (
+            <div className="p-6 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-5">
+              <div className="flex items-center justify-between border-b border-slate-800/80 pb-4">
+                <div>
+                  <div className="text-xs text-slate-400">
+                    {isEn ? 'Risk Level' : 'Urwego rw’Ibyago'}
+                  </div>
+                  <div
+                    className={`text-lg font-semibold mt-0.5 ${
+                      result.riskLevel === 'high'
+                        ? 'text-red-400'
+                        : result.riskLevel === 'moderate'
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
+                    }`}
+                  >
+                    {riskLabel[result.riskLevel]}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-slate-400">
+                    {isEn ? 'Originality Score' : 'Amanota y’Umwimerere'}
+                  </div>
+                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-50">
+                    {result.originalityScore} / 100
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-sm text-slate-300">
+                <h3 className="font-semibold text-slate-100">
+                  {isEn ? 'Explanation' : 'Ibisobanuro'}
+                </h3>
+                <p className="leading-relaxed">{result.explanation}</p>
+              </div>
+
+              <div className="space-y-1.5 text-xs text-slate-400 bg-[#070B14] p-3.5 rounded-lg border border-slate-800">
+                <div className="font-medium text-slate-200">
+                  {isEn
+                    ? 'Policy Distinction (Reused Content vs Copyright)'
+                    : 'Itandukaniro (Reused Content na Copyright)'}
+                </div>
+                <p>{result.policyDistinction}</p>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100 mb-2">
+                  {isEn ? 'Observed Signals' : 'Ibimenyetso Byagaragaye'}
+                </h3>
+                <ul className="list-disc pl-5 text-xs text-slate-300 space-y-1">
+                  {result.evidence.map((ev) => (
+                    <li key={ev}>{ev}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100 mb-2">
+                  {isEn ? 'Originality Checklist' : 'Inama zo Kunoza Umwimerere'}
+                </h3>
+                <ul className="space-y-1.5 text-xs text-slate-300">
+                  {result.checklist.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400 mt-0.5 shrink-0" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ) : (
+            <div className="p-8 rounded-xl bg-[#0E1525] border border-slate-800/80 text-center space-y-2">
+              <ShieldAlert className="w-7 h-7 text-blue-400 mx-auto" />
+              <div className="text-sm font-medium text-slate-100">
+                {isEn ? 'No Video Analyzed Yet' : 'Nta shusho rirasuzumwa'}
+              </div>
+              <p className="text-xs text-slate-400">
+                {isEn
+                  ? 'Enter a video title and description on the left to evaluate reused content risk.'
+                  : 'Andika umutwe n’ubusobanuro bw’ishusho ibumoso kugira ngo usuzume ibyago bya Reused Content.'}
+              </p>
+            </div>
+          )}
+
+          {originalityReports.length > 0 && (
+            <div className="p-5 rounded-xl bg-[#0E1525] border border-slate-800/80">
+              <h3 className="text-sm font-semibold text-slate-100 mb-3">
+                {isEn ? 'Recent Inspections' : 'Amasuzuma Aheruka'}
+              </h3>
+              <ul className="divide-y divide-slate-800/80 text-xs">
+                {originalityReports.slice(0, 4).map((rep) => (
+                  <li key={rep.id} className="py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-200 truncate">{rep.videoTitle}</span>
+                    <span className="font-mono tabular-nums text-slate-400 shrink-0">
+                      {riskLabel[rep.riskLevel]} · {rep.originalityScore}/100
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+    </AppShell>
+  );
+}

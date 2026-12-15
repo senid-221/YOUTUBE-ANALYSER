@@ -1,0 +1,8 @@
+{
+  "name": "CreatorPilot AI",
+  "description": "Your YouTube Growth & Protection Intelligence Platform. Analyze channel performance, detect reused content risks, resolve copyright claims, optimize SEO, track trends, and plan content with Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
