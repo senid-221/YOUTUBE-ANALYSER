@@ -42,6 +42,19 @@ export async function ensureWhatsAppSchema() {
   await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_messages_phone_created_idx ON whatsapp_messages(phone, created_at DESC)');
   await dbQuery('ALTER TABLE whatsapp_contacts ADD COLUMN IF NOT EXISTS ai_typing BOOLEAN NOT NULL DEFAULT FALSE');
   await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_contacts_last_message_idx ON whatsapp_contacts(last_message_at DESC)');
+  await dbQuery(`CREATE TABLE IF NOT EXISTS whatsapp_link_codes (
+    code_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await dbQuery(`CREATE TABLE IF NOT EXISTS whatsapp_account_links (
+    phone TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE REFERENCES app_users(id) ON DELETE CASCADE,
+    linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
 }
 
 function config() {
@@ -188,6 +201,16 @@ async function processIncomingMessage(message: any, contact: any) {
     [phone, profileName, preview.slice(0, 240)],
   );
 
+  const linkResult = text ? await consumeWhatsAppLinkCode(phone, text) : 'not_a_code';
+  if (linkResult === 'linked') {
+    await sendWhatsAppText(phone, 'Konti yawe ya CreatorPilot AI yahujwe neza n’iyi nimero ya WhatsApp. Ushobora kumbwira icyo ushaka gukora kuri channel yawe.\\n\\nYour CreatorPilot AI account is now securely linked to this WhatsApp number.');
+    return;
+  }
+  if (linkResult === 'invalid') {
+    await sendWhatsAppText(phone, 'Iyo linking code siyo cyangwa yararengeje igihe. Injira muri CreatorPilot AI wongere usabe code nshya, uyohereze hano wanditse: LINK 12345678.');
+    return;
+  }
+
   try {
     await markWhatsAppMessageRead(messageId);
     await dbQuery('UPDATE whatsapp_messages SET status=$1,updated_at=NOW() WHERE wa_message_id=$2', ['read', messageId]);
@@ -254,6 +277,38 @@ export function verifyWhatsAppSignature(rawBody: Buffer, signature: string, appS
   const left = Buffer.from(signature);
   const right = Buffer.from(expected);
   return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+const hashWhatsAppLinkCode = (code: string) => crypto.createHash('sha256').update(code).digest('hex');
+
+export async function issueWhatsAppLinkCode(userId: string) {
+  await ensureWhatsAppSchema();
+  const code = String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+  await dbQuery('DELETE FROM whatsapp_link_codes WHERE user_id=$1 OR expires_at<NOW() OR used_at IS NOT NULL', [userId]);
+  await dbQuery(
+    "INSERT INTO whatsapp_link_codes (code_hash,user_id,expires_at) VALUES ($1,$2,NOW()+INTERVAL '10 minutes')",
+    [hashWhatsAppLinkCode(code), userId],
+  );
+  return { code, expiresInMinutes: 10 };
+}
+
+async function consumeWhatsAppLinkCode(phone: string, text: string): Promise<'linked' | 'invalid' | 'not_a_code'> {
+  const match = /^\\s*(?:LINK|HUZA)\\s+(\\d{8})\\s*$/i.exec(text);
+  if (!match) return 'not_a_code';
+  const consumed = await dbQueryOne<{ user_id: string }>(
+    `UPDATE whatsapp_link_codes SET used_at=NOW()
+     WHERE code_hash=$1 AND used_at IS NULL AND expires_at>NOW()
+     RETURNING user_id`,
+    [hashWhatsAppLinkCode(match[1])],
+  );
+  if (!consumed) return 'invalid';
+  await dbQuery(
+    `INSERT INTO whatsapp_account_links (phone,user_id,linked_at,updated_at)
+     VALUES ($1,$2,NOW(),NOW())
+     ON CONFLICT(phone) DO UPDATE SET user_id=EXCLUDED.user_id,linked_at=NOW(),updated_at=NOW()`,
+    [phone, consumed.user_id],
+  );
+  return 'linked';
 }
 
 export async function listWhatsAppConversations() {
