@@ -1736,7 +1736,7 @@ app.post('/api/rwanda-billing/create', requireAuthenticatedAppUser, async (req: 
   } catch(error){console.error('Payment request failed:',error);res.status(503).json({error:'Could not start payment.'});}
 });
 app.post('/api/rwanda-billing/proof', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
-  const parsed=z.object({paymentId:z.string().min(8).max(40),proofDataUrl:z.string().max(7_000_000).regex(/^data:image\\/(png|jpeg|webp);base64,/i)}).safeParse(req.body);
+  const parsed=z.object({paymentId:z.string().min(8).max(40),proofDataUrl:z.string().max(7_000_000).refine((v) => ['data:image/png;base64,','data:image/jpeg;base64,','data:image/webp;base64,'].some((prefix) => v.startsWith(prefix)))}).safeParse(req.body);
   if(!parsed.success){res.status(400).json({error:'Upload a valid payment screenshot.'});return;}
   try {
     await ensureRwandaBillingSchema();
