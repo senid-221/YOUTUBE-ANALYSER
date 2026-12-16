@@ -118,11 +118,11 @@ export async function sendWhatsAppText(to: string, body: string) {
   return sentIds;
 }
 
-async function generateWhatsAppReply(phone: string, incomingText: string) {
+async function generateWhatsAppReply(phone: string, incomingText: string, currentMessageId: string) {
   const history = await dbQuery<{ direction: string; body: string }>(
-    `SELECT direction,body FROM whatsapp_messages WHERE phone=$1 AND message_type='text'
-     ORDER BY created_at DESC LIMIT 12`,
-    [phone],
+    `SELECT direction,body FROM whatsapp_messages WHERE phone=$1 AND message_type='text' AND wa_message_id <> $2
+     ORDER BY created_at DESC LIMIT 10`,
+    [phone, currentMessageId],
   );
   const conversation = history.reverse().map((item) => ({
     role: item.direction === 'outbound' ? 'assistant' as const : 'user' as const,
@@ -184,7 +184,7 @@ async function processIncomingMessage(message: any, contact: any) {
   let reply = '';
   if (text) {
     try {
-      reply = await generateWhatsAppReply(phone, text);
+      reply = await generateWhatsAppReply(phone, text, messageId);
     } catch (error) {
       console.error('WhatsApp AI reply failed:', error);
       reply = 'Murakoze kutwandikira. Ubutumwa bwanyu twabwakiriye, ariko umufasha wa AI ntashoboye gusubiza aka kanya. Turabakurikirana vuba.';
