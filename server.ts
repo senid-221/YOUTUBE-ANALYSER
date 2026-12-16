@@ -105,7 +105,7 @@ async function restoreYouTubeSession(req: AuthenticatedRequest): Promise<string 
   if (!row) return null;
   try {
     const bundle = decryptYouTubeBundle(row.encrypted_access_token);
-    if (row.encrypted_refresh_token) bundle.refreshToken = decryptYouTubeBundle(row.encrypted_refresh_token).refreshToken || bundle.refreshToken;
+    if (row.encrypted_refresh_token) bundle.refreshToken = decryptYouTubeBundle(row.encrypted_refresh_token).accessToken || bundle.refreshToken;
     if (row.token_expires_at) bundle.expiresAt = new Date(row.token_expires_at).getTime();
     bundle.googleEmail = row.google_account_email || bundle.googleEmail;
     bundle.scope = Array.isArray(row.granted_scopes) ? row.granted_scopes.join(' ') : bundle.scope;
@@ -121,7 +121,7 @@ async function persistYouTubeSession(userId: string, sid: string): Promise<void>
   const bundle = getYouTubeSession(sid);
   if (!bundle) return;
   const access = encryptYouTubeBundle(bundle).encrypted;
-  const refresh = bundle.refreshToken ? encryptYouTubeBundle({ ...bundle, accessToken: bundle.refreshToken, refreshToken: bundle.refreshToken }).encrypted : null;
+  const refresh = bundle.refreshToken ? encryptYouTubeBundle({ accessToken: bundle.refreshToken, expiresAt: bundle.expiresAt }).encrypted : null;
   await dbQueryOne(
     `INSERT INTO youtube_connections (user_id, google_account_email, encrypted_access_token, encrypted_refresh_token, token_expires_at, granted_scopes)
      VALUES ($1, $2, $3, $4, to_timestamp($5 / 1000.0), $6)
@@ -825,7 +825,8 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       scope: tokenData.scope,
       googleEmail,
     });
-    if (req.appSessionUser?.uid) await persistYouTubeSession(req.appSessionUser.uid, sessionId);
+    const authenticatedUserId = (req as AuthenticatedRequest).appSessionUser?.uid;
+    if (authenticatedUserId) await persistYouTubeSession(authenticatedUserId, sessionId);
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
       ...BASE_COOKIE_OPTIONS,
