@@ -452,7 +452,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setProfile(null);
     setBillingStatus(DEFAULT_BILLING_STATUS);
     setChannels([]);
-    setActiveChannelId('');
+    setActiveChannelIdState('');
     setVideos([]);
     setDailyPerformance([]);
     setAudits([]);
