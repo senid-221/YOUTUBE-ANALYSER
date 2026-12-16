@@ -376,7 +376,7 @@ async function generateWhatsAppReply(phone: string, incomingText: string, curren
 const CREATORPILOT_LOGIN_URL = 'https://citymarketbusiness.shop/login';
 const CREATORPILOT_SETTINGS_URL = 'https://citymarketbusiness.shop/settings';
 function isCreatorPilotTaskRequest(value: string) {
-  return /\b(analy[sz]e|audit|review|check|inspect|scan|my channel|my video|channel|video|reused|copyright|strike|claim|watch time|analytics|ctr|retention|competitor|seo|research|content plan)\b|sesengur|isesengur|reused|ibisubirwamo|strike|copyright|channel|shene|video|reba|kundebere|genzura|isesengura|analytics|watch time|research|seo/i.test(value);
+  return /\b(analy[sz]e|audit|review|check|inspect|scan|my channel|my video|channel|video|reused|copyright|strike|claim|watch time|analytics|ctr|retention|competitor|seo|research|content plan|video ideas|content ideas|calendar|titles|description|tags|keywords|optimize video|optimise video)\b|sesengur|isesengur|reused|ibisubirwamo|strike|copyright|channel|shene|video|reba|kundebere|genzura|isesengura|analytics|watch time|research|seo|ibitekerezo|ingengabihe|gahunda y'ibirimo|amagambo shingiro|umutwe wa video/i.test(value);
 }
 function isYes(value: string) { return /^(yego|yee|yes|yeah|y|ego|ndabyemeye|narinjiye|namaze kwinjira)[.!\s]*$/i.test(value.trim()); }
 function isNo(value: string) { return /^(oya|no|not yet|ntarajya|sindinjira|sinariyinjiramo)[.!\s]*$/i.test(value.trim()); }
