@@ -248,14 +248,25 @@ app.use(express.json({ limit: '8mb' }));
 app.use(cookieParser());
 app.use(optionalAppSessionAuth);
 
+// Keep a broad API safety limit, but do not let unrelated API traffic or
+// shared-hosting IPs block the authenticated WhatsApp link-code action.
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 90,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path === '/whatsapp/link-code',
   message: { error: 'Rate limit exceeded. Please wait a moment and try again.' },
 });
 app.use('/api/', apiLimiter);
+
+const whatsappLinkCodeLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many WhatsApp link-code requests. Please wait 10 minutes and try again.' },
+});
 
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
@@ -1782,7 +1793,7 @@ function isCreatorPilotAdmin(req: AuthenticatedRequest) {
   const email=process.env['CREATORPILOT_ADMIN_EMAIL']?.trim().toLowerCase();
   return Boolean(email&&req.appUser?.email?.toLowerCase()===email);
 }
-app.post('/api/whatsapp/link-code', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+app.post('/api/whatsapp/link-code', requireAuthenticatedAppUser, whatsappLinkCodeLimiter, async (req: AuthenticatedRequest, res) => {
   try {
     const result = await issueWhatsAppLinkCode(req.appSessionUser!.uid);
     res.json({ success: true, ...result, instruction: 'Send LINK followed by this code to the official CreatorPilot AI WhatsApp number. The code expires in 10 minutes and can be used once.' });
