@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
-import nodemailer from 'nodemailer';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -179,7 +178,7 @@ app.get('/api/health', (_req, res) => {
         process.env['GOOGLE_CLIENT_ID'] && process.env['GOOGLE_CLIENT_SECRET'],
       ),
       youtubePublicKeyConfigured: Boolean(process.env['YOUTUBE_API_KEY']),
-      smtpConfigured: Boolean(process.env['SMTP_HOST'] && process.env['SMTP_USER']),
+      resendConfigured: Boolean(process.env['RESEND_API_KEY'] && process.env['RESEND_FROM_EMAIL']),
       stripeConfigured: isStripeConfigured(),
     },
   });
@@ -205,26 +204,26 @@ async function verifyPassword(password: string, stored: string) {
   return expected.length === derived.length && crypto.timingSafeEqual(expected, derived);
 }
 
-function sendAuthEmail(to: string, subject: string, html: string) {
-  const host = process.env['SMTP_HOST'];
-  const user = process.env['SMTP_USER'];
-  const pass = process.env['SMTP_PASS'];
-  if (!host || !user || !pass) {
-    throw new Error('Email delivery is not configured. Add SMTP_HOST, SMTP_USER, and SMTP_PASS in Hostinger.');
+async function sendAuthEmail(to: string, subject: string, html: string) {
+  const apiKey = process.env['RESEND_API_KEY'];
+  const from = process.env['RESEND_FROM_EMAIL'];
+  if (!apiKey || !from) {
+    throw new Error('Email delivery is not configured. Add RESEND_API_KEY and RESEND_FROM_EMAIL in Hostinger.');
   }
-  const port = Number(process.env['SMTP_PORT'] || 587);
-  const transport = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from, to: [to], subject, html }),
   });
-  return transport.sendMail({
-    from: process.env['SMTP_FROM'] || user,
-    to,
-    subject,
-    html,
-  });
+  const result = await response.json().catch(() => ({})) as { message?: string; id?: string };
+  if (!response.ok) {
+    throw new Error(result.message || `Resend email delivery failed (HTTP ${response.status}).`);
+  }
+  return result;
 }
 
 async function createEmailAuthToken(userId: string, purpose: 'verify_email' | 'reset_password') {
@@ -1287,23 +1286,30 @@ app.post(
 app.post(
   '/api/notifications/test-email',
   requireAuthenticatedAppUser,
-  (req: AuthenticatedRequest, res) => {
-    const smtpHost = process.env['SMTP_HOST'];
-    const smtpUser = process.env['SMTP_USER'];
-    if (!smtpHost || !smtpUser) {
-      res.status(400).json({
-        error:
-          'Email delivery provider is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS in environment secrets.',
-        configured: false,
-      });
+  async (req: AuthenticatedRequest, res) => {
+    const recipient = req.appSessionUser?.email;
+    if (!recipient) {
+      res.status(400).json({ error: 'Your account does not have an email address.', configured: false });
       return;
     }
-    res.json({
-      ok: true,
-      configured: true,
-      recipient: req.appSessionUser?.email || 'configured-recipient',
-      message: `SMTP provider (${smtpHost}) is configured for scheduled digests and alerts.`,
-    });
+    try {
+      await sendAuthEmail(
+        recipient,
+        'CreatorPilot AI email delivery test',
+        '<p>Your CreatorPilot AI email delivery is working correctly through Resend.</p>',
+      );
+      res.json({
+        ok: true,
+        configured: true,
+        recipient,
+        message: 'A test email was sent successfully through Resend.',
+      });
+    } catch (error) {
+      res.status(503).json({
+        error: error instanceof Error ? error.message : 'Could not send test email through Resend.',
+        configured: Boolean(process.env['RESEND_API_KEY'] && process.env['RESEND_FROM_EMAIL']),
+      });
+    }
   },
 );
 
