@@ -339,3 +339,56 @@ export async function fetchMostPopularYouTubeVideos(
     };
   });
 }
+
+
+export interface ReuseDiscoveryCandidate {
+  sourceVideoId: string;
+  sourceTitle: string;
+  sourceUrl: string;
+  candidateVideoId: string;
+  candidateTitle: string;
+  candidateChannelTitle: string;
+  candidateUrl: string;
+  publishedAt: string;
+  description: string;
+}
+
+export async function discoverSimilarPublicVideos(
+  channel: YouTubeChannelProfile,
+  videos: YouTubeVideoItem[],
+  auth: { accessToken?: string | null; apiKey?: string | null },
+): Promise<ReuseDiscoveryCandidate[]> {
+  const results: ReuseDiscoveryCandidate[] = [];
+  for (const source of videos.slice(0, 12)) {
+    const url = new URL(`${YT_DATA_BASE}/search`);
+    url.searchParams.set('part', 'snippet');
+    url.searchParams.set('type', 'video');
+    url.searchParams.set('q', source.title.slice(0, 100));
+    url.searchParams.set('maxResults', '5');
+    url.searchParams.set('order', 'relevance');
+    const data = await fetchYouTubeApiJson<{
+      items?: Array<{
+        id?: { videoId?: string };
+        snippet?: { title?: string; channelTitle?: string; publishedAt?: string; description?: string };
+      }>;
+    }>(url.toString(), auth);
+    for (const item of data.items ?? []) {
+      const id = item.id?.videoId;
+      if (!id || id === source.id) continue;
+      results.push({
+        sourceVideoId: source.id,
+        sourceTitle: source.title,
+        sourceUrl: `https://www.youtube.com/watch?v=${source.id}`,
+        candidateVideoId: id,
+        candidateTitle: item.snippet?.title || 'Untitled video',
+        candidateChannelTitle: item.snippet?.channelTitle || 'Unknown channel',
+        candidateUrl: `https://www.youtube.com/watch?v=${id}`,
+        publishedAt: item.snippet?.publishedAt || '',
+        description: item.snippet?.description || '',
+      });
+    }
+  }
+  const unique = new Map<string, ReuseDiscoveryCandidate>();
+  for (const item of results) unique.set(item.candidateVideoId, item);
+  return [...unique.values()];
+}
