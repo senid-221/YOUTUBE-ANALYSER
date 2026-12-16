@@ -281,6 +281,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               youtubeChannelId: string;
               title: string;
               handle: string;
+              thumbnailUrl: string;
               subscriberCount: number;
               viewCount: number;
               videoCount: number;
@@ -294,6 +295,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               youtubeChannelId: first.youtubeChannelId,
               title: first.title,
               handle: first.handle,
+              thumbnailUrl: first.thumbnailUrl,
               subscriberCount: first.subscriberCount,
               viewCount: first.viewCount,
               videoCount: first.videoCount,
