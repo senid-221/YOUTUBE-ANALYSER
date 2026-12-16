@@ -175,6 +175,34 @@ async function generateWhatsAppReply(phone: string, incomingText: string, curren
   return chunks.join('').trim();
 }
 
+
+const CREATORPILOT_LOGIN_URL = 'https://citymarketbusiness.shop/login';
+const CREATORPILOT_SETTINGS_URL = 'https://citymarketbusiness.shop/settings';
+function isCreatorPilotTaskRequest(value: string) {
+  return /\b(analy[sz]e|audit|review|check|inspect|scan|my channel|my video|channel|video|reused|copyright|strike|claim|watch time|analytics|ctr|retention|competitor|seo|research|content plan)\b|sesengur|isesengur|reused|ibisubirwamo|strike|copyright|channel|shene|video|reba|kundebere|genzura|isesengura|analytics|watch time|research|seo/i.test(value);
+}
+function isYes(value: string) { return /^(yego|yee|yes|yeah|y|ego|ndabyemeye|narinjiye|namaze kwinjira)[.!\s]*$/i.test(value.trim()); }
+function isNo(value: string) { return /^(oya|no|not yet|ntarajya|sindinjira|sinariyinjiramo)[.!\s]*$/i.test(value.trim()); }
+async function wasAskedLoginConfirmation(phone: string) {
+  const row = await dbQueryOne<{ body: string }>("SELECT body FROM whatsapp_messages WHERE phone=$1 AND direction='outbound' ORDER BY created_at DESC LIMIT 1", [phone]);
+  return Boolean(row && /Wamaze kwinjira|Have you logged in|signed in to CreatorPilot/i.test(row.body));
+}
+async function getWhatsAppAccountAccess(phone: string) {
+  await ensureWhatsAppSchema();
+  await dbQuery(`CREATE TABLE IF NOT EXISTS creatorpilot_subscriptions (
+    user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL CHECK (plan IN ('pro','studio')), status TEXT NOT NULL DEFAULT 'active',
+    starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL,
+    payment_id TEXT NOT NULL UNIQUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  const account = await dbQueryOne<{ user_id: string }>(`SELECT u.id AS user_id FROM whatsapp_account_links l
+    JOIN app_users u ON u.id=l.user_id WHERE l.phone=$1 LIMIT 1`, [phone]);
+  if (!account) return { linked: false as const, paid: false as const };
+  const subscription = await dbQueryOne<{ plan: string }>(`SELECT plan FROM creatorpilot_subscriptions
+    WHERE user_id=$1 AND status='active' AND starts_at<=NOW() AND expires_at>NOW() LIMIT 1`, [account.user_id]);
+  return { linked: true as const, paid: Boolean(subscription) };
+}
+
 async function processIncomingMessage(message: any, contact: any) {
   const messageId = typeof message?.id === 'string' ? message.id : '';
   const phone = typeof message?.from === 'string' ? message.from : '';
@@ -209,6 +237,33 @@ async function processIncomingMessage(message: any, contact: any) {
   if (linkResult === 'invalid') {
     await sendWhatsAppText(phone, 'Iyo linking code siyo cyangwa yararengeje igihe. Injira muri CreatorPilot AI wongere usabe code nshya, uyohereze hano wanditse: LINK 12345678.');
     return;
+  }
+
+  const loginWasAsked = text ? await wasAskedLoginConfirmation(phone) : false;
+  if (text && (isCreatorPilotTaskRequest(text) || (loginWasAsked && (isYes(text) || isNo(text))))) {
+    try {
+      const access = await getWhatsAppAccountAccess(phone);
+      if (!access.linked) {
+        await markWhatsAppMessageRead(messageId).catch(() => undefined);
+        if (loginWasAsked && isYes(text)) {
+          await sendWhatsAppText(phone, 'Ni byiza. Injira muri CreatorPilot AI, ujye kuri Settings → Huza CreatorPilot AI na WhatsApp, ukande “Bona code yo guhuza”, hanyuma wohereze hano: LINK CODE. Code ikoreshwa rimwe gusa kandi irangira mu minota 10. ' + CREATORPILOT_SETTINGS_URL);
+        } else if (loginWasAsked && isNo(text)) {
+          await sendWhatsAppText(phone, 'Banza winjire cyangwa wiyandikishe muri CreatorPilot AI hano: ' + CREATORPILOT_LOGIN_URL + '. Numara kwinjira, subira kuri WhatsApp umbwire Yego.');
+        } else {
+          await sendWhatsAppText(phone, 'Kugira ngo ngenzure channel yawe nkoreshe amakuru ya konti yawe mu ibanga, ese wamaze kwinjira (Login) muri CreatorPilot AI? Subiza Yego cyangwa Oya.');
+        }
+        return;
+      }
+      if (!access.paid) {
+        await markWhatsAppMessageRead(messageId).catch(() => undefined);
+        await sendWhatsAppText(phone, 'Nagenzuye ko konti yawe ya CreatorPilot AI ibaho, ariko nta fatabuguzi rikora ifitanye isano na konti yawe. Kugira ngo nkomeze, banza wishyure hano: https://citymarketbusiness.shop/pay/plan/creator. Nubona ko ubwishyu bwemejwe, ongera unyandikire.');
+        return;
+      }
+    } catch (error) {
+      console.error('WhatsApp account/subscription gate failed:', error);
+      await sendWhatsAppText(phone, 'Sinabashije kugenzura konti cyangwa ifatabuguzi aka kanya. Amakuru yawe arinzwe; ongera ugerageze nyuma gato.');
+      return;
+    }
   }
 
   try {
