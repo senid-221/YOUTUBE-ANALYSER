@@ -6,6 +6,7 @@ import {
   Bell,
   Bot,
   CalendarDays,
+  Clapperboard,
   MessageCircle,
   ChevronDown,
   Clock,
