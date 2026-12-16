@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
+import { generateJsonWithFallback, type AiProgress } from './aiProvider.ts';
 
-const MODEL_NAME = 'gemini-4-hydrogen';
+const MODEL_NAME = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
 
 export type AiTargetLanguage = 'Kinyarwanda' | 'English';
 
@@ -29,24 +30,9 @@ async function runStructuredJson<T>(
   systemInstruction: string,
   input: string,
   schema: Record<string, unknown>,
+  onProgress?: AiProgress,
 ): Promise<T> {
-  const ai = getGeminiClient();
-  const interaction = await ai.interactions.create({
-    model: MODEL_NAME,
-    input,
-    system_instruction: systemInstruction,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema,
-    },
-  });
-  const text = interaction.output_text?.trim();
-  if (!text) {
-    throw new Error('Gemini returned an empty response.');
-  }
-  return JSON.parse(text) as T;
+  return generateJsonWithFallback<T>(systemInstruction, input, schema, onProgress);
 }
 
 export async function generateChannelAuditReport(payload: {
@@ -58,7 +44,7 @@ export async function generateChannelAuditReport(payload: {
   avgRetention?: number;
   language?: string;
   recentVideos: Array<{ title: string; views: number; likes: number; comments: number; publishedAt: string }>;
-}) {
+}, onProgress?: AiProgress) {
   const targetLang = resolveTargetLanguage(payload.language);
   const schema = {
     type: 'object',
@@ -99,7 +85,7 @@ export async function generateChannelAuditReport(payload: {
     summary: string;
     sections: Array<{ title: string; assessment: string; recommendations: string[] }>;
     reportMarkdown: string;
-  }>(systemInstruction, JSON.stringify(payload), schema);
+  }>(systemInstruction, JSON.stringify(payload), schema, onProgress);
 }
 
 export async function analyzeReusedContentRisk(payload: {
