@@ -615,7 +615,7 @@ app.post('/api/auth/logout', async (req: AuthenticatedRequest, res) => {
 const WORKSPACE_COLLECTIONS = new Set([
   'users', 'youtube_channels', 'channel_audits', 'originality_reports',
   'copyright_cases', 'seo_generations', 'competitor_channels',
-  'content_calendar', 'ai_conversations', 'ai_messages', 'notifications',
+  'content_calendar', 'creator_projects', 'ai_conversations', 'ai_messages', 'notifications',
 ]);
 
 function workspaceCollection(value: unknown): string | null {
