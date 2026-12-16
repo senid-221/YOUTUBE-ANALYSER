@@ -185,7 +185,7 @@ function isYes(value: string) { return /^(yego|yee|yes|yeah|y|ego|ndabyemeye|nar
 function isNo(value: string) { return /^(oya|no|not yet|ntarajya|sindinjira|sinariyinjiramo)[.!\s]*$/i.test(value.trim()); }
 async function wasAskedLoginConfirmation(phone: string) {
   const row = await dbQueryOne<{ body: string }>("SELECT body FROM whatsapp_messages WHERE phone=$1 AND direction='outbound' ORDER BY created_at DESC LIMIT 1", [phone]);
-  return Boolean(row && /Wamaze kwinjira|Have you logged in|signed in to CreatorPilot/i.test(row.body));
+  return Boolean(row && /Wamaze kwinjira|Banza winjire|Have you logged in|signed in to CreatorPilot/i.test(row.body));
 }
 async function getWhatsAppAccountAccess(phone: string) {
   await ensureWhatsAppSchema();
