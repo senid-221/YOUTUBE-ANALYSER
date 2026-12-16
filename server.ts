@@ -214,6 +214,37 @@ app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req
   }
 });
 
+// WhatsApp Cloud API webhook verification and signature validation.
+app.get('/api/whatsapp/webhook', (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+  const expected = process.env['WHATSAPP_VERIFY_TOKEN'];
+  if (mode === 'subscribe' && expected && typeof token === 'string' && token === expected && typeof challenge === 'string') {
+    res.status(200).type('text/plain').send(challenge);
+    return;
+  }
+  res.sendStatus(403);
+});
+app.post('/api/whatsapp/webhook', express.raw({ type: 'application/json', limit: '8mb' }), (req, res) => {
+  const appSecret = process.env['WHATSAPP_APP_SECRET'];
+  const signature = req.header('x-hub-signature-256') || '';
+  if (!appSecret || !signature.startsWith('sha256=') || !Buffer.isBuffer(req.body)) {
+    res.sendStatus(401);
+    return;
+  }
+  const expected = 'sha256=' + crypto.createHmac('sha256', appSecret).update(req.body).digest('hex');
+  const suppliedBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  if (suppliedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)) {
+    res.sendStatus(401);
+    return;
+  }
+  // Acknowledge only authenticated Meta events. Payment verification/activation
+  // remains a separate trusted workflow and is never triggered by a screenshot alone.
+  res.sendStatus(200);
+});
+
 app.use(express.json({ limit: '8mb' }));
 app.use(cookieParser());
 app.use(optionalAppSessionAuth);
