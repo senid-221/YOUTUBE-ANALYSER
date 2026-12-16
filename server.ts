@@ -1028,7 +1028,7 @@ const auditSchema = z.object({
     .max(25),
 });
 
-app.post('/api/ai/channel-audit', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/channel-audit', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = auditSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid channel audit payload', details: parsed.error.flatten() });
@@ -1071,7 +1071,7 @@ const reusedDiscoverSchema = z.object({
   channel: z.string().min(1).max(300),
   language: z.string().max(40).optional(),
 });
-app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = reusedDiscoverSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide a YouTube channel ID or channel URL.' });
@@ -1193,7 +1193,7 @@ app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (
   }
 });
 
-app.post('/api/ai/reused-content', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/reused-content', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = reusedSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid input for reused content check' });
@@ -1223,7 +1223,7 @@ const copyrightSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/copyright-assist', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/copyright-assist', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = copyrightSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Please supply valid notification text and video title.' });
@@ -1250,7 +1250,7 @@ const growthSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/growth-optimize', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/growth-optimize', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = growthSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid growth optimization metrics.' });
@@ -1278,7 +1278,7 @@ const seoSchema = z.object({
   links: z.string().max(1000).optional(),
 });
 
-app.post('/api/ai/seo-generate', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/seo-generate', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = seoSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Topic and primary keyword are required.' });
@@ -1311,7 +1311,7 @@ const competitorGapSchema = z.object({
     .max(10),
 });
 
-app.post('/api/ai/competitor-gap', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/competitor-gap', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = competitorGapSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Add at least one competitor channel to analyze gaps.' });
@@ -1334,7 +1334,7 @@ const contentPlanSchema = z.object({
   language: z.string().max(40).optional(),
 });
 
-app.post('/api/ai/content-plan', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/content-plan', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = contentPlanSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid content planning parameters.' });
@@ -1369,7 +1369,7 @@ const researchSkillSchema = z.object({
   provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
 });
 
-app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, requirePaidSubscription, async (req: AuthenticatedRequest, res) => {
   const parsed = researchSkillSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide a valid research skill and a topic or channel.' });
@@ -1476,7 +1476,7 @@ const creatorWorkspaceAiSchema = z.object({
   provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
 });
 
-app.post('/api/creator/workspace/generate', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+app.post('/api/creator/workspace/generate', requireAuthenticatedAppUser, requirePaidSubscription, async (req: AuthenticatedRequest, res) => {
   const parsed = creatorWorkspaceAiSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Check the video project details and try again.' });
@@ -1540,7 +1540,7 @@ const commentStudioSchema = z.object({
   provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
 });
 
-app.post('/api/creator/comments/analyze', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+app.post('/api/creator/comments/analyze', requireAuthenticatedAppUser, requirePaidSubscription, async (req: AuthenticatedRequest, res) => {
   const parsed = commentStudioSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Enter a valid public YouTube video URL.' });
@@ -1625,7 +1625,7 @@ const trendsSchema = z.object({
   language: z.string().min(2).max(60).optional(),
 });
 
-app.post('/api/ai/trends', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/trends', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = trendsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Specify niche, country, and language.' });
@@ -1656,7 +1656,7 @@ const chatSchema = z.object({
   provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
 });
 
-app.post('/api/ai/chat', requireAuthenticatedAppUser, async (req, res) => {
+app.post('/api/ai/chat', requireAuthenticatedAppUser, requirePaidSubscription, async (req, res) => {
   const parsed = chatSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Message cannot be empty.' });
@@ -1682,6 +1682,98 @@ app.post('/api/ai/chat', requireAuthenticatedAppUser, async (req, res) => {
 });
 
 // ==================================================
+
+const RWANDA_PLAN_PRICES = { pro: 10000, studio: 20000 } as const;
+const RWANDA_ADMIN_WHATSAPP = '250791537354';
+const RWANDA_MOMO_CODE = '935237';
+
+async function ensureRwandaBillingSchema() {
+  await dbQuery(`CREATE TABLE IF NOT EXISTS creatorpilot_payments (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    email TEXT NOT NULL, plan TEXT NOT NULL CHECK (plan IN ('pro','studio')),
+    amount_rwf INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending','proof_submitted','approved','rejected')),
+    proof_data_url TEXT, proof_mime_type TEXT, admin_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    reviewed_at TIMESTAMPTZ, reviewed_by TEXT
+  )`);
+  await dbQuery(`CREATE TABLE IF NOT EXISTS creatorpilot_subscriptions (
+    user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL CHECK (plan IN ('pro','studio')), status TEXT NOT NULL DEFAULT 'active',
+    starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL,
+    payment_id TEXT NOT NULL UNIQUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+}
+async function getRwandaSubscription(userId: string) {
+  await ensureRwandaBillingSchema();
+  return dbQueryOne<{ plan: 'pro' | 'studio'; status: string; expires_at: string }>(
+    `SELECT plan,status,expires_at FROM creatorpilot_subscriptions
+      WHERE user_id=$1 AND status='active' AND expires_at>NOW() LIMIT 1`, [userId]);
+}
+async function requirePaidSubscription(req: AuthenticatedRequest, res: express.Response, next: express.NextFunction) {
+  try {
+    if (!req.appSessionUser?.uid) { res.status(401).json({ error: 'Sign in first.', code: 'AUTH_REQUIRED' }); return; }
+    if (!(await getRwandaSubscription(req.appSessionUser.uid))) {
+      res.status(402).json({ error: 'Choose a subscription to use AI features.', code: 'SUBSCRIPTION_REQUIRED', redirectTo: '/billing' }); return;
+    }
+    next();
+  } catch (error) { console.error('Subscription check failed:', error); res.status(503).json({ error: 'Subscription status is temporarily unavailable.' }); }
+}
+app.get('/api/rwanda-billing/status', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  try { const active=await getRwandaSubscription(req.appSessionUser!.uid); res.json({plan:active?.plan||'free',status:active?.status||'none',expiresAt:active?.expires_at||null,momoCode:RWANDA_MOMO_CODE}); }
+  catch { res.status(503).json({error:'Could not load subscription status.'}); }
+});
+app.post('/api/rwanda-billing/create', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  const parsed=z.object({plan:z.enum(['pro','studio'])}).safeParse(req.body);
+  if(!parsed.success||!req.appUser?.email){res.status(400).json({error:'Choose a valid plan.'});return;}
+  try {
+    await ensureRwandaBillingSchema(); const plan=parsed.data.plan;
+    const paymentId='CP-'+crypto.randomBytes(6).toString('hex').toUpperCase();
+    const amount=RWANDA_PLAN_PRICES[plan];
+    await dbQuery('INSERT INTO creatorpilot_payments (id,user_id,email,plan,amount_rwf) VALUES ($1,$2,$3,$4,$5)',[paymentId,req.appSessionUser!.uid,req.appUser.email,plan,amount]);
+    const message=['Muraho CreatorPilot AI Admin, ndifuza kwishyura ifatabuguzi.','Email: '+req.appUser.email,'Package: '+(plan==='pro'?'Creator Pro':'Media Studio'),'Amafaranga: '+amount.toLocaleString('en-US')+' RWF','MoMo Pay Code: '+RWANDA_MOMO_CODE,'Payment ID: '+paymentId].join('\\n');
+    res.json({paymentId,amountRwf:amount,momoCode:RWANDA_MOMO_CODE,whatsappUrl:'https://wa.me/'+RWANDA_ADMIN_WHATSAPP+'?text='+encodeURIComponent(message)});
+  } catch(error){console.error('Payment request failed:',error);res.status(503).json({error:'Could not start payment.'});}
+});
+app.post('/api/rwanda-billing/proof', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  const parsed=z.object({paymentId:z.string().min(8).max(40),proofDataUrl:z.string().max(7_000_000).regex(/^data:image\\/(png|jpeg|webp);base64,/i)}).safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'Upload a valid payment screenshot.'});return;}
+  try {
+    await ensureRwandaBillingSchema();
+    const row=await dbQueryOne<{id:string}>(`UPDATE creatorpilot_payments SET proof_data_url=$1,proof_mime_type=$2,status='proof_submitted',updated_at=NOW()
+      WHERE id=$3 AND user_id=$4 AND status IN ('pending','rejected') RETURNING id`,
+      [parsed.data.proofDataUrl,parsed.data.proofDataUrl.slice(5,parsed.data.proofDataUrl.indexOf(';')),parsed.data.paymentId,req.appSessionUser!.uid]);
+    if(!row){res.status(404).json({error:'Payment request not found or already reviewed.'});return;}
+    res.json({success:true,status:'proof_submitted'});
+  }catch{res.status(503).json({error:'Could not submit payment proof.'});}
+});
+function isCreatorPilotAdmin(req: AuthenticatedRequest) {
+  const email=process.env['CREATORPILOT_ADMIN_EMAIL']?.trim().toLowerCase();
+  return Boolean(email&&req.appUser?.email?.toLowerCase()===email);
+}
+app.get('/api/admin/rwanda-payments', requireAuthenticatedAppUser, async (req: AuthenticatedRequest,res)=>{
+  if(!isCreatorPilotAdmin(req)){res.status(403).json({error:'Admin access required.'});return;}
+  try{await ensureRwandaBillingSchema();const payments=await dbQuery('SELECT id,email,plan,amount_rwf,status,proof_data_url,created_at FROM creatorpilot_payments ORDER BY created_at DESC LIMIT 100');res.json({payments});}
+  catch{res.status(503).json({error:'Could not load payment requests.'});}
+});
+app.post('/api/admin/rwanda-payments/:id/review', requireAuthenticatedAppUser, async (req: AuthenticatedRequest,res)=>{
+  if(!isCreatorPilotAdmin(req)){res.status(403).json({error:'Admin access required.'});return;}
+  const parsed=z.object({decision:z.enum(['approve','reject']),note:z.string().max(1000).optional()}).safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'Invalid review decision.'});return;}
+  try{
+    await ensureRwandaBillingSchema();
+    const payment=await dbQueryOne<{id:string;user_id:string;plan:'pro'|'studio';status:string}>('SELECT id,user_id,plan,status FROM creatorpilot_payments WHERE id=$1',[req.params['id']]);
+    if(!payment||payment.status!=='proof_submitted'){res.status(409).json({error:'Payment proof is not awaiting review.'});return;}
+    if(parsed.data.decision==='approve') await dbQuery(`INSERT INTO creatorpilot_subscriptions(user_id,plan,status,starts_at,expires_at,payment_id)
+      VALUES($1,$2,'active',NOW(),NOW()+INTERVAL '30 days',$3)
+      ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,status='active',starts_at=NOW(),expires_at=NOW()+INTERVAL '30 days',payment_id=EXCLUDED.payment_id,updated_at=NOW()`,
+      [payment.user_id,payment.plan,payment.id]);
+    await dbQuery('UPDATE creatorpilot_payments SET status=$1,admin_note=$2,reviewed_at=NOW(),reviewed_by=$3,updated_at=NOW() WHERE id=$4',
+      [parsed.data.decision==='approve'?'approved':'rejected',parsed.data.note||null,req.appUser!.email,payment.id]);
+    res.json({success:true,status:parsed.data.decision==='approve'?'approved':'rejected'});
+  }catch(error){console.error('Admin review failed:',error);res.status(503).json({error:'Could not review payment.'});}
+});
+
 // Stripe Billing & Subscriptions
 // ==================================================
 app.get('/api/billing/status', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
