@@ -112,6 +112,7 @@ const NAV_GROUPS: NavGroup[] = [
         labelEn: 'Content Planner',
         icon: CalendarDays,
       },
+      { to: '/creator-workspace', labelRw: 'Aho Utegura Video', labelEn: 'Creator Workspace', icon: Clapperboard },
       { to: '/ai-assistant', labelRw: 'Umufasha wa AI', labelEn: 'AI Assistant', icon: Bot },
       { to: '/community-studio', labelRw: 'Abareba & Ibitekerezo', labelEn: 'Audience & Comments', icon: MessageCircle },
       { to: '/reports', labelRw: 'Raporo', labelEn: 'Reports', icon: FileBarChart },
