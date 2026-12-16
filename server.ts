@@ -956,7 +956,7 @@ app.post('/api/ai/channel-audit', requireAuthenticatedAppUser, async (req, res) 
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
   const send = (event: Record<string, unknown>) => {
-    if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\\n\\n`);
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
   try {
     send({ type: 'progress', stage: 'started', message: 'Channel data received. Preparing the 9-section audit...' });
