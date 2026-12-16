@@ -24,6 +24,7 @@ import BillingPage from './pages/BillingPage';
 import HowToUsePage from './pages/HowToUsePage';
 import CommunityStudioPage from './pages/CommunityStudioPage';
 import CreatorWorkspacePage from './pages/CreatorWorkspacePage';
+import WhatsAppInboxPage from './pages/WhatsAppInboxPage';
 
 export default function App() {
   return (
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="/notifications" element={<RequireWorkspace><NotificationsPage /></RequireWorkspace>} />
             <Route path="/settings" element={<RequireWorkspace><SettingsPage /></RequireWorkspace>} />
             <Route path="/billing" element={<RequireWorkspace><BillingPage /></RequireWorkspace>} />
+            <Route path="/whatsapp-inbox" element={<RequireWorkspace><WhatsAppInboxPage /></RequireWorkspace>} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
