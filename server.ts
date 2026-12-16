@@ -1782,6 +1782,9 @@ function isCreatorPilotAdmin(req: AuthenticatedRequest) {
   const email=process.env['CREATORPILOT_ADMIN_EMAIL']?.trim().toLowerCase();
   return Boolean(email&&req.appUser?.email?.toLowerCase()===email);
 }
+app.get('/api/admin/status', requireAuthenticatedAppUser, (req: AuthenticatedRequest, res) => {
+  res.json({ isAdmin: isCreatorPilotAdmin(req) });
+});
 
 // WhatsApp inbox is restricted to the configured CreatorPilot administrator.
 app.get('/api/admin/whatsapp/conversations', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
