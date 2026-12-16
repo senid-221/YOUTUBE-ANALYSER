@@ -174,7 +174,9 @@ app.get('/api/health', (_req, res) => {
     timestamp: new Date().toISOString(),
     capabilities: {
       openaiConfigured: Boolean(process.env['OPENAI_API_KEY']),
-      aiPrimaryProvider: 'openai',\n      aiFallbackProvider: 'gemini',\n      geminiConfigured: Boolean(
+      aiPrimaryProvider: 'openai',
+      aiFallbackProvider: 'gemini',
+      geminiConfigured: Boolean(
         process.env['GEMINI_API_KEY'] && process.env['GEMINI_API_KEY'] !== 'MY_GEMINI_API_KEY',
       ),
       youtubeOAuthConfigured: Boolean(
