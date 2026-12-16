@@ -5,5 +5,9 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   if (!headers.has('X-AI-Language')) {
     headers.set('X-AI-Language', toAiLanguageName(getStoredAppLanguage()));
   }
-  return fetch(input, { ...init, credentials: 'include', headers });
+  const response = await fetch(input, { ...init, credentials: 'include', headers });
+  if (response.status === 402 && !window.location.pathname.startsWith('/billing')) {
+    window.location.assign('/billing?reason=subscription_required');
+  }
+  return response;
 }
