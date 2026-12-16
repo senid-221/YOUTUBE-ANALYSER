@@ -18,7 +18,7 @@ async function requestWithRetry(url: string, init: RequestInit, provider: AiProv
           await sleep(delay);
           continue;
         }
-        throw new Error(`${provider} API error (${response.status}): ${message}`);
+        throw Object.assign(new Error(`${provider} API error (${response.status}): ${message}`), { retryable });
       }
       const text = provider === 'openai'
         ? body?.choices?.[0]?.message?.content
