@@ -54,6 +54,7 @@ import {
 } from './server/youtubeService.ts';
 import {
   analyzeReusedContentRisk,
+  analyzePublicYouTubeVideo,
   discoverTrendsAndUpdates,
   generateChannelAuditReport,
   generateCompetitorGapReport,
@@ -1079,37 +1080,105 @@ app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (
       ? await fetchChannelRecentVideos(channel.uploadsPlaylistId, { accessToken, apiKey }, 12)
       : [];
     if (!videos.length) {
-      res.json({ channel, scannedVideos: 0, matches: [], message: 'No public uploads were available to inspect.' });
+      res.json({ channel, scannedVideos: 0, analyzedVideos: 0, matches: [], message: 'No public uploads were available to inspect.' });
       return;
     }
-    const candidates = await discoverSimilarPublicVideos(channel, videos, { accessToken, apiKey });
+
     const language = getRequestAiLanguage(req, parsed.data.language);
-    const schema = {
+    const sourceVideos = videos.slice(0, 4);
+    const metadataCandidates = await discoverSimilarPublicVideos(channel, sourceVideos, { accessToken, apiKey });
+    const pairs = sourceVideos.flatMap((source) =>
+      metadataCandidates.filter((candidate) => candidate.sourceVideoId === source.id).slice(0, 2),
+    );
+    const uniqueVideoUrls = [...new Set([
+      ...sourceVideos.map((video) => `https://www.youtube.com/watch?v=${video.id}`),
+      ...pairs.map((pair) => pair.candidateUrl),
+    ])];
+
+    const fingerprints = new Map<string, Awaited<ReturnType<typeof analyzePublicYouTubeVideo>>>();
+    const analysisErrors: Array<{ videoUrl: string; error: string }> = [];
+    // Keep concurrency low to respect Gemini rate limits and avoid overloading the hosting service.
+    for (let offset = 0; offset < uniqueVideoUrls.length; offset += 2) {
+      const batch = uniqueVideoUrls.slice(offset, offset + 2);
+      const outcomes = await Promise.all(batch.map(async (videoUrl) => {
+        try {
+          const fingerprint = await analyzePublicYouTubeVideo(videoUrl, language);
+          fingerprints.set(videoUrl, fingerprint);
+        } catch (error) {
+          analysisErrors.push({
+            videoUrl,
+            error: error instanceof Error ? error.message : 'Video analysis failed.',
+          });
+        }
+      }));
+      void outcomes;
+    }
+
+    const comparablePairs = pairs.filter((pair) =>
+      fingerprints.has(pair.sourceUrl) && fingerprints.has(pair.candidateUrl),
+    );
+    const comparisonSchema = {
       type: 'object',
       properties: {
-        findings: { type: 'array', items: { type: 'object', properties: {
-          candidateVideoId: { type: 'string' },
-          likelihood: { type: 'string', enum: ['low', 'possible', 'strong'] },
-          reason: { type: 'string' },
-          evidence: { type: 'array', items: { type: 'string' } },
-        }, required: ['candidateVideoId', 'likelihood', 'reason', 'evidence'] } },
-      }, required: ['findings'],
+        findings: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              candidateVideoId: { type: 'string' },
+              likelihood: { type: 'string', enum: ['low', 'possible', 'strong'] },
+              similarityScore: { type: 'integer' },
+              visualSimilarity: { type: 'string', enum: ['low', 'possible', 'strong'] },
+              audioSimilarity: { type: 'string', enum: ['low', 'possible', 'strong'] },
+              reason: { type: 'string' },
+              evidence: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['candidateVideoId', 'likelihood', 'similarityScore', 'visualSimilarity', 'audioSimilarity', 'reason', 'evidence'],
+          },
+        },
+      },
+      required: ['findings'],
     };
-    const assessment = await generateJsonWithFallback<{ findings: Array<{ candidateVideoId: string; likelihood: 'low'|'possible'|'strong'; reason: string; evidence: string[] }> }>(
-      `You are a cautious YouTube originality research assistant. Respond in ${language}. Compare public titles and descriptions only. Do not claim that footage or audio is identical, do not infer copyright infringement, and do not invent timestamps. Mark matches as low unless there is concrete metadata evidence of a close match. Return only candidateVideoId values supplied in the input.`,
-      JSON.stringify({ channel: channel.title, sourceVideos: videos.map(v => ({id:v.id,title:v.title,description:v.description.slice(0,700)})), candidates }),
-      schema,
-    );
-    const candidateMap = new Map(candidates.map(item => [item.candidateVideoId, item]));
-    const matches = assessment.findings.flatMap(finding => {
+
+    let findings: Array<{
+      candidateVideoId: string;
+      likelihood: 'low' | 'possible' | 'strong';
+      similarityScore: number;
+      visualSimilarity: 'low' | 'possible' | 'strong';
+      audioSimilarity: 'low' | 'possible' | 'strong';
+      reason: string;
+      evidence: string[];
+    }> = [];
+
+    if (comparablePairs.length) {
+      const comparison = await generateJsonWithFallback<{ findings: typeof findings }>(
+        `You are a cautious audiovisual similarity analyst. Respond in ${language}. Compare the supplied independently generated video fingerprints. Look for matching shot sequences, distinctive objects/actions, spoken phrases, narration, music, sound effects and timing. A shared topic or generic scene is not enough. SimilarityScore is an evidence-strength score from 0 to 100, NOT a probability and NOT a legal conclusion. Use strong only for multiple distinctive matching audio/visual details. Never invent timestamps, quotes or evidence. Return only candidateVideoId values included in the pairs.`,
+        JSON.stringify(comparablePairs.map((pair) => ({
+          candidateVideoId: pair.candidateVideoId,
+          source: fingerprints.get(pair.sourceUrl),
+          candidate: fingerprints.get(pair.candidateUrl),
+          metadata: { sourceTitle: pair.sourceTitle, candidateTitle: pair.candidateTitle, candidateChannelTitle: pair.candidateChannelTitle },
+        }))),
+        comparisonSchema,
+      );
+      findings = comparison.findings;
+    }
+
+    const candidateMap = new Map(pairs.map((item) => [item.candidateVideoId, item]));
+    const matches = findings.flatMap((finding) => {
       const item = candidateMap.get(finding.candidateVideoId);
-      return item ? [{ ...item, likelihood: finding.likelihood, reason: finding.reason, evidence: finding.evidence }] : [];
-    });
+      return item ? [{ ...item, ...finding }] : [];
+    }).sort((a, b) => b.similarityScore - a.similarityScore);
+
     res.json({
       channel: { id: channel.youtubeChannelId, title: channel.title, url: `https://www.youtube.com/channel/${channel.youtubeChannelId}` },
-      scannedVideos: videos.length,
+      scannedVideos: sourceVideos.length,
+      analyzedVideos: fingerprints.size,
+      candidateVideosCompared: comparablePairs.length,
       matches,
-      limitations: 'Discovery uses public YouTube search results and title/description comparison. It cannot inspect YouTube Content ID, prove matching footage/audio, or produce reliable reused-segment timestamps. Verify each candidate manually.',
+      analysisErrors,
+      analysisMode: 'Gemini audiovisual review of public YouTube URLs, with public-search candidate discovery.',
+      limitations: 'This is a bounded scan of up to 4 recent channel uploads and up to 2 public search candidates per upload. Gemini analyzes the accessible audio and sampled video content; YouTube does not expose its private Content ID database or every video on the platform. Similarity scores are evidence-strength estimates, not 100% guarantees, copyright rulings, or proof of infringement. Expand the scan in additional batches and manually verify important findings.',
     });
   } catch (err) {
     console.error('[reused-content/discover] failed:', err);
