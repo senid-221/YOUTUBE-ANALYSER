@@ -62,3 +62,11 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }
+
+/* Consistent high-contrast icon treatment across the workspace */
+svg.lucide {
+  width: 1.35rem;
+  height: 1.35rem;
+  color: #ffffff !important;
+  flex-shrink: 0;
+}
