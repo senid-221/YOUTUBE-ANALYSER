@@ -1353,7 +1353,7 @@ app.post('/api/ai/content-plan', requireAuthenticatedAppUser, async (req, res) =
 app.get('/api/ai/research-skills', requireAuthenticatedAppUser, (_req, res) => {
   res.json({
     skills: RESEARCH_SKILLS.map(({ id, name, category, description, requires }) => ({ id, name, category, description, requires })),
-    provider: 'YouTube Data API v3 + Gemini',
+    provider: 'YouTube Data API v3 + OpenAI/Gemini',
     externalResearchSubscriptionRequired: false,
   });
 });
@@ -1366,6 +1366,7 @@ const researchSkillSchema = z.object({
   transcript: z.string().max(30000).optional(),
   language: z.string().max(40).optional(),
   country: z.string().max(2).optional(),
+  provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
 });
 
 app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
