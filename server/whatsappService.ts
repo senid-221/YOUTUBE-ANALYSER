@@ -3,6 +3,7 @@ import { dbQuery, dbQueryOne } from './db/client.ts';
 import { streamTextWithFallback } from './aiProvider.ts';
 import { fetchPublicChannelProfile, fetchChannelRecentVideos, discoverSimilarPublicVideos } from './youtubeService.ts';
 import { generateChannelAuditReport } from './geminiService.ts';
+import { getUserSubscriptionStatus } from './stripeService.ts';
 
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v23.0';
 const MAX_REPLY_LENGTH = 3900;
@@ -221,18 +222,16 @@ async function wasAskedLoginConfirmation(phone: string) {
 }
 async function getWhatsAppAccountAccess(phone: string) {
   await ensureWhatsAppSchema();
-  await dbQuery(`CREATE TABLE IF NOT EXISTS creatorpilot_subscriptions (
-    user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
-    plan TEXT NOT NULL CHECK (plan IN ('pro','studio')), status TEXT NOT NULL DEFAULT 'active',
-    starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL,
-    payment_id TEXT NOT NULL UNIQUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`);
   const account = await dbQueryOne<{ user_id: string }>(`SELECT u.id AS user_id FROM whatsapp_account_links l
     JOIN app_users u ON u.id=l.user_id WHERE l.phone=$1 LIMIT 1`, [phone]);
   if (!account) return { linked: false as const, paid: false as const };
-  const subscription = await dbQueryOne<{ plan: string }>(`SELECT plan FROM creatorpilot_subscriptions
-    WHERE user_id=$1 AND status='active' AND starts_at<=NOW() AND expires_at>NOW() LIMIT 1`, [account.user_id]);
-  return { linked: true as const, paid: Boolean(subscription) };
+  // Use the same Stripe subscription authority as the web app. Never create
+  // a parallel subscription table that can drift from verified billing state.
+  const subscription = await getUserSubscriptionStatus(account.user_id);
+  const paid = subscription.configured &&
+    (subscription.status === 'active' || subscription.status === 'trialing') &&
+    (subscription.plan === 'pro' || subscription.plan === 'studio');
+  return { linked: true as const, paid };
 }
 
 async function processIncomingMessage(message: any, contact: any) {
