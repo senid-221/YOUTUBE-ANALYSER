@@ -17,7 +17,6 @@ export default function ChannelsPage() {
     setActiveChannelId,
     saveConnectedChannel,
     removeChannel,
-    youtubeStatus,
     aiLanguage,
   } = useWorkspace();
   const isEn = aiLanguage === 'en';
@@ -122,11 +121,6 @@ export default function ChannelsPage() {
   return (
     <AppShell
       title={isEn ? 'My YouTube Channels' : 'Shene Zanjye za YouTube'}
-      subtitle={
-        isEn
-          ? 'Connect your YouTube account with Google OAuth 2.0 or track public channels.'
-          : 'Huza konti yawe ya YouTube ukoresheje Google OAuth 2.0 cyangwa ukurikirane shene rusange.'
-      }
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 p-6 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-4">
@@ -136,49 +130,14 @@ export default function ChannelsPage() {
               {isEn ? 'Connect YouTube Account (OAuth)' : 'Guhuza Konti ya YouTube (OAuth)'}
             </h2>
           </div>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            {isEn
-              ? 'Authorize read-only access ('
-              : 'Huza konti yawe ukoresheje uburenganzira bwo gusoma gusa ('}
-            <code className="text-xs font-mono text-slate-300">youtube.readonly</code>{' '}
-            {isEn ? 'and' : 'na'}{' '}
-            <code className="text-xs font-mono text-slate-300">yt-analytics.readonly</code>)
-            {isEn
-              ? ' to load watch time, retention, and subscriber analytics.'
-              : ' kugira ngo ubone amasaha yo kurebwa, retention, n’abiyandikishije.'}
-          </p>
-
           <YouTubeConnectButton />
 
-          <div className="pt-3 border-t border-slate-800/80 text-xs text-slate-400 space-y-1">
-            <div>
-              {isEn ? 'OAuth Status: ' : 'Imiterere ya OAuth: '}
-              <span className={youtubeStatus.oauthConfigured ? 'text-emerald-400' : 'text-amber-300'}>
-                {youtubeStatus.oauthConfigured
-                  ? isEn
-                    ? 'GOOGLE_CLIENT_ID & SECRET configured'
-                    : 'GOOGLE_CLIENT_ID & SECRET biraboneka'
-                  : isEn
-                    ? 'Waiting for GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET'
-                    : 'Tegereje GOOGLE_CLIENT_ID na GOOGLE_CLIENT_SECRET'}
-              </span>
-            </div>
-            <div className="break-all">
-              {isEn ? 'Authorized Redirect URI: ' : 'Redirect URI Yemejwe: '}
-              <code className="font-mono text-slate-300">{youtubeStatus.redirectUri}</code>
-            </div>
-          </div>
         </div>
 
         <div className="lg:col-span-6 p-6 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-4">
           <h2 className="text-base font-semibold text-slate-100">
             {isEn ? 'Add Public Channel' : 'Ongeramo Shene Rusange'}
           </h2>
-          <p className="text-sm text-slate-400">
-            {isEn
-              ? 'Fetch public metrics for any YouTube channel from YouTube Data API v3.'
-              : 'Zana imibare rusange ya shene iyo ari yo yose uvanye kuri YouTube Data API v3.'}
-          </p>
           <form onSubmit={handlePublicLookup} className="space-y-3">
             <div>
               <label htmlFor="channel-lookup" className="block text-xs font-medium text-slate-300 mb-1.5">
