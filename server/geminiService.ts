@@ -108,7 +108,9 @@ export async function analyzePublicYouTubeVideo(
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('GEMINI_API_KEY is required for audio/video originality analysis.');
   }
-  if (!/^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(videoUrl)) {
+  let parsedVideoUrl: URL;
+  try { parsedVideoUrl = new URL(videoUrl); } catch { throw new Error('Enter a valid public YouTube video URL.'); }
+  if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(parsedVideoUrl.hostname.toLowerCase())) {
     throw new Error('Only public YouTube video URLs can be analyzed.');
   }
 
