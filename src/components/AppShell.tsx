@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -29,6 +29,7 @@ import {
 import { BilingualPillToggle } from './BilingualPillToggle';
 import { BrandLogo } from './Logo';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { apiFetch } from '../lib/apiClient';
 
 interface NavGroup {
   id: string;
@@ -119,16 +120,19 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: 'admin',
+    labelRw: 'Ubuyobozi',
+    labelEn: 'Administration',
+    items: [
+      { to: '/admin', labelRw: 'Admin Dashboard', labelEn: 'Admin Dashboard', icon: LayoutDashboard },
+      { to: '/admin/whatsapp', labelRw: 'WhatsApp Business', labelEn: 'WhatsApp Business', icon: MessageCircle },
+    ],
+  },
+  {
     id: 'account',
     labelRw: 'Konti & Kwishyura',
     labelEn: 'Account & Billing',
     items: [
-      {
-        to: '/whatsapp-inbox',
-        labelRw: 'WhatsApp Business',
-        labelEn: 'WhatsApp Business',
-        icon: MessageCircle,
-      },
       {
         to: '/billing',
         labelRw: 'Kwishyura & Ifatabuguzi',
@@ -163,11 +167,24 @@ export function AppShell({
     growth: true,
     strategy: true,
     account: true,
+    admin: true,
     [activeGroupId]: true,
   });
 
   const { activeChannel, youtubeStatus, user, notifications, exitWorkspace, aiLanguage } =
     useWorkspace();
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!user) { setIsAdmin(false); return; }
+    apiFetch('/api/admin/status').then(async (response) => {
+      if (!response.ok) return false;
+      const data = await response.json() as { isAdmin?: boolean };
+      return data.isAdmin === true;
+    }).then((allowed) => { if (active) setIsAdmin(allowed); }).catch(() => { if (active) setIsAdmin(false); });
+    return () => { active = false; };
+  }, [user?.uid]);
   const isEn = aiLanguage === 'en';
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -247,7 +264,7 @@ export function AppShell({
         className="flex-1 overflow-y-auto px-3 py-4 space-y-3"
         aria-label={isEn ? 'Platform menu' : "Menu y'urubuga"}
       >
-        {NAV_GROUPS.map((group) => {
+        {NAV_GROUPS.filter((group) => group.id !== 'admin' || isAdmin).map((group) => {
           const isOpen = openGroups[group.id] ?? true;
           return (
             <div key={group.id} className="space-y-1">
