@@ -211,6 +211,10 @@ function isCreatorPilotTaskRequest(value: string) {
 }
 function isYes(value: string) { return /^(yego|yee|yes|yeah|y|ego|ndabyemeye|narinjiye|namaze kwinjira)[.!\s]*$/i.test(value.trim()); }
 function isNo(value: string) { return /^(oya|no|not yet|ntarajya|sindinjira|sinariyinjiramo)[.!\s]*$/i.test(value.trim()); }
+async function wasAskedForChannelUrl(phone: string) {
+  const row = await dbQueryOne<{ body: string }>("SELECT body FROM whatsapp_messages WHERE phone=$1 AND direction='outbound' ORDER BY created_at DESC LIMIT 1", [phone]);
+  return Boolean(row && /Mwoherereze link ya channel|channel URL|YouTube channel link/i.test(row.body));
+}
 async function wasAskedLoginConfirmation(phone: string) {
   const row = await dbQueryOne<{ body: string }>("SELECT body FROM whatsapp_messages WHERE phone=$1 AND direction='outbound' ORDER BY created_at DESC LIMIT 1", [phone]);
   return Boolean(row && /Wamaze kwinjira|Banza winjire|Have you logged in|signed in to CreatorPilot/i.test(row.body));
@@ -268,7 +272,8 @@ async function processIncomingMessage(message: any, contact: any) {
   }
 
   const loginWasAsked = text ? await wasAskedLoginConfirmation(phone) : false;
-  if (text && (isCreatorPilotTaskRequest(text) || (loginWasAsked && (isYes(text) || isNo(text))))) {
+  const channelLinkWasRequested = text ? await wasAskedForChannelUrl(phone) : false;
+  if (text && (isCreatorPilotTaskRequest(text) || (channelLinkWasRequested && Boolean(extractYouTubeChannelInput(text))) || (loginWasAsked && (isYes(text) || isNo(text))))) {
     try {
       const access = await getWhatsAppAccountAccess(phone);
       if (!access.linked) {
