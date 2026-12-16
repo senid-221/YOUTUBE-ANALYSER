@@ -96,6 +96,7 @@ interface WorkspaceContextValue {
   channels: ChannelRecord[];
   activeChannel: ChannelRecord | null;
   setActiveChannelId: (id: string) => void;
+  removeChannel: (id: string) => Promise<void>;
   videos: VideoMetricInput[];
   setVideos: (items: VideoMetricInput[]) => void;
   dailyPerformance: DailyPerformancePoint[];
@@ -151,7 +152,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [billingStatus, setBillingStatus] =
     useState<BillingSubscriptionStatus>(DEFAULT_BILLING_STATUS);
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
-  const [activeChannelId, setActiveChannelId] = useState<string>('');
+  const [activeChannelId, setActiveChannelIdState] = useState<string>('');
+
+  const selectActiveChannel = useCallback((id: string) => {
+    setActiveChannelIdState(id);
+    if (user?.uid) {
+      try { window.localStorage.setItem(`cp_active_channel:${user.uid}`, id); } catch { /* storage optional */ }
+    }
+  }, [user?.uid]);
   const [videos, setVideos] = useState<VideoMetricInput[]>([]);
   const [dailyPerformance, setDailyPerformance] = useState<DailyPerformancePoint[]>([]);
   const [audits, setAudits] = useState<AuditRecord[]>([]);
@@ -308,14 +316,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               const rest = prev.filter((c) => c.youtubeChannelId !== liveChannel.youtubeChannelId);
               return [liveChannel, ...rest];
             });
-            setActiveChannelId(liveChannel.id);
+            setActiveChannelIdState((current) => {
+              const stillSaved = channels.some((channel) => channel.id === current);
+              const next = stillSaved ? current : liveChannel.id;
+              if (user?.uid) { try { window.localStorage.setItem(`cp_active_channel:${user.uid}`, next); } catch { /* storage optional */ } }
+              return next;
+            });
           }
         }
       }
     } catch {
       // Keep current status on transient error
     }
-  }, [user]);
+  }, [user, channels]);
 
   const disconnectYouTube = useCallback(async () => {
     await apiFetch('/api/oauth/youtube/disconnect', { method: 'POST' });
@@ -367,9 +380,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           // Ignore storage read failure
         }
         setChannels(loadedChannels);
-        setActiveChannelId((prev) =>
-          loadedChannels.some((c) => c.id === prev) ? prev : loadedChannels[0]?.id || '',
-        );
+        let storedActiveId = '';
+        try { storedActiveId = window.localStorage.getItem(`cp_active_channel:${targetUser.uid}`) || ''; } catch { /* storage optional */ }
+        setActiveChannelIdState((prev) => {
+          const next = loadedChannels.some((c) => c.id === storedActiveId)
+            ? storedActiveId
+            : loadedChannels.some((c) => c.id === prev) ? prev : loadedChannels[0]?.id || '';
+          if (next) { try { window.localStorage.setItem(`cp_active_channel:${targetUser.uid}`, next); } catch { /* storage optional */ } }
+          return next;
+        });
         setAudits(loadedAudits);
         setOriginalityReports(loadedOrig);
         setCopyrightCases(loadedCases);
@@ -412,7 +431,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setBillingStatus(DEFAULT_BILLING_STATUS);
         setChannels([]);
-        setActiveChannelId('');
+        setActiveChannelIdState('');
         setVideos([]);
         setDailyPerformance([]);
         setAudits([]);
@@ -498,13 +517,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       const saved = await upsertChannelRecord(user.uid, channel);
       setChannels((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
-      setActiveChannelId(saved.id);
+      selectActiveChannel(saved.id);
       if (fetchedVideos) {
         setVideos(fetchedVideos);
       }
     },
-    [user],
+    [user, selectActiveChannel],
   );
+
+  const removeChannel = useCallback(async (id: string) => {
+    const target = channels.find((channel) => channel.id === id);
+    if (!target) return;
+    if (target.isAuthorized && youtubeStatus.connected) {
+      const response = await apiFetch('/api/oauth/youtube/disconnect', { method: 'POST' });
+      if (!response.ok) throw new Error('Could not disconnect the YouTube account.');
+      setYoutubeStatus((prev) => ({ ...prev, connected: false, googleEmail: null }));
+      setDailyPerformance([]);
+      setVideos([]);
+    }
+    await deleteOwnedDoc('youtube_channels', id);
+    setChannels((prev) => prev.filter((channel) => channel.id !== id));
+    if (activeChannelId === id) {
+      const next = channels.find((channel) => channel.id !== id)?.id || '';
+      selectActiveChannel(next);
+    }
+  }, [channels, youtubeStatus.connected, activeChannelId, selectActiveChannel]);
 
   const addAudit = useCallback(
     async (audit: Omit<AuditRecord, 'id' | 'ownerId'>) => {
@@ -636,11 +673,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         disconnectYouTube,
         channels,
         activeChannel,
-        setActiveChannelId,
+        setActiveChannelId: selectActiveChannel,
+    removeChannel,
         videos,
         setVideos,
         dailyPerformance,
         saveConnectedChannel,
+    removeChannel,
         audits,
         addAudit,
         originalityReports,
