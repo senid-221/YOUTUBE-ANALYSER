@@ -71,7 +71,7 @@ import {
 import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';
 import { generateJsonWithFallback } from './server/aiProvider.ts';
 import { getResearchSkill, RESEARCH_SKILLS } from './server/researchSkills.ts';
-import { processWhatsAppWebhook, verifyWhatsAppSignature, ensureWhatsAppSchema, listWhatsAppConversations, listWhatsAppMessages, saveWhatsAppManualReply } from './server/whatsappService.ts';
+import { processWhatsAppWebhook, verifyWhatsAppSignature, ensureWhatsAppSchema, listWhatsAppConversations, listWhatsAppMessages, saveWhatsAppManualReply, issueWhatsAppLinkCode } from './server/whatsappService.ts';
 
 dotenv.config();
 
@@ -1782,6 +1782,16 @@ function isCreatorPilotAdmin(req: AuthenticatedRequest) {
   const email=process.env['CREATORPILOT_ADMIN_EMAIL']?.trim().toLowerCase();
   return Boolean(email&&req.appUser?.email?.toLowerCase()===email);
 }
+app.post('/api/whatsapp/link-code', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const result = await issueWhatsAppLinkCode(req.appSessionUser!.uid);
+    res.json({ success: true, ...result, instruction: 'Send LINK followed by this code to the official CreatorPilot AI WhatsApp number. The code expires in 10 minutes and can be used once.' });
+  } catch (error) {
+    console.error('WhatsApp link-code creation failed:', error);
+    res.status(503).json({ error: 'Could not create a WhatsApp linking code.' });
+  }
+});
+
 app.get('/api/admin/status', requireAuthenticatedAppUser, (req: AuthenticatedRequest, res) => {
   res.json({ isAdmin: isCreatorPilotAdmin(req) });
 });
