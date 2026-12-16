@@ -61,6 +61,7 @@ export default function AiAssistantPage() {
   const [researchSkills, setResearchSkills] = useState<ResearchSkill[]>([]);
   const [selectedSkill, setSelectedSkill] = useState('trend-report');
   const [researchTarget, setResearchTarget] = useState(activeChannel?.handle || activeChannel?.id || '');
+  const [researchTranscript, setResearchTranscript] = useState('');
   const [runningResearch, setRunningResearch] = useState(false);
 
   useEffect(() => {
@@ -189,6 +190,7 @@ export default function AiAssistantPage() {
       if (skill.requires === 'channel' || (skill.requires === 'channel_or_topic' && looksLikeChannel)) payload.channel = target;
       else if (skill.requires === 'video') payload.videoUrl = target;
       else payload.topic = target;
+      if (skill.id === 'script-breakdown' && researchTranscript.trim()) payload.transcript = researchTranscript.trim();
       const response = await apiFetch('/api/ai/research-skills/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -268,6 +270,10 @@ export default function AiAssistantPage() {
             {researchSkills.find((skill) => skill.id === selectedSkill) && <p className="text-xs text-slate-400">{researchSkills.find((skill) => skill.id === selectedSkill)?.description}</p>}
             <label htmlFor="research-target" className="block text-xs text-slate-300">{isEn ? 'Topic, channel URL / ID, or video URL' : 'Topic, link/ID ya channel cyangwa video'}</label>
             <input id="research-target" value={researchTarget} onChange={(e) => setResearchTarget(e.target.value)} placeholder={isEn ? 'e.g. fitness for beginners or @channel' : 'Urugero: fitness for beginners cyangwa @channel'} className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100" />
+            {selectedSkill === 'script-breakdown' && <div className="space-y-1">
+              <label htmlFor="research-transcript" className="block text-xs text-slate-300">{isEn ? 'Optional transcript' : 'Transcript (si ngombwa)'}</label>
+              <textarea id="research-transcript" rows={4} value={researchTranscript} onChange={(e) => setResearchTranscript(e.target.value)} placeholder={isEn ? 'Paste the transcript here for a detailed beat-by-beat breakdown...' : 'Shyiramo transcript kugira ngo AI isesengure uko script ikurikirana...'} className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700 text-xs text-slate-100" />
+            </div>}
             <button type="button" onClick={() => void handleRunResearch()} disabled={runningResearch || !researchTarget.trim() || !researchSkills.length} className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-sm font-semibold text-white">
               <Sparkles className="w-4 h-4" />
               {runningResearch ? (isEn ? 'Researching...' : 'Turimo gukora ubushakashatsi...') : (isEn ? 'Run Research' : 'Tangira Ubushakashatsi')}
