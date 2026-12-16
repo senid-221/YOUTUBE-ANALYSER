@@ -171,7 +171,7 @@ app.get('/api/health', (_req, res) => {
     service: 'creatorpilot-ai',
     timestamp: new Date().toISOString(),
     capabilities: {
-      geminiConfigured: Boolean(
+      openaiConfigured: Boolean(process.env['OPENAI_API_KEY']),\n      aiPrimaryProvider: 'openai',\n      aiFallbackProvider: 'gemini',\n      geminiConfigured: Boolean(
         process.env['GEMINI_API_KEY'] && process.env['GEMINI_API_KEY'] !== 'MY_GEMINI_API_KEY',
       ),
       youtubeOAuthConfigured: Boolean(
@@ -950,12 +950,26 @@ app.post('/api/ai/channel-audit', requireAuthenticatedAppUser, async (req, res) 
     res.status(400).json({ error: 'Invalid channel audit payload', details: parsed.error.flatten() });
     return;
   }
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+  const send = (event: Record<string, unknown>) => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\\n\\n`);
+  };
   try {
+    send({ type: 'progress', stage: 'started', message: 'Channel data received. Preparing the 9-section audit...' });
     const language = getRequestAiLanguage(req, parsed.data.language);
-    const report = await generateChannelAuditReport({ ...parsed.data, language });
-    res.json({ report });
+    const report = await generateChannelAuditReport(
+      { ...parsed.data, language },
+      (event) => send({ type: 'progress', ...event }),
+    );
+    send({ type: 'complete', report, message: 'Audit completed successfully.' });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Channel audit failed' });
+    send({ type: 'error', error: err instanceof Error ? err.message : 'Channel audit failed' });
+  } finally {
+    if (!res.writableEnded) res.end();
   }
 });
 
