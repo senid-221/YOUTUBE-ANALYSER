@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { dbQuery, dbQueryOne } from './db/client.ts';
 import { streamTextWithFallback } from './aiProvider.ts';
-import { fetchPublicChannelProfile, fetchChannelRecentVideos, discoverSimilarPublicVideos } from './youtubeService.ts';
+import { fetchPublicChannelProfile, fetchChannelRecentVideos, discoverSimilarPublicVideos, fetchYouTubeAnalyticsReport } from './youtubeService.ts';
 import { generateChannelAuditReport } from './geminiService.ts';
 import { getUserSubscriptionStatus } from './stripeService.ts';
 
@@ -146,17 +146,113 @@ const CREATORPILOT_WHATSAPP_SKILLS = [
 ].join("\\n");
 
 
+function decryptStoredYouTubeToken(value: string): { accessToken: string; expiresAt: number; refreshToken?: string } {
+  const packed = Buffer.from(value, 'base64');
+  if (packed.length < 29) throw new Error('Stored YouTube token is invalid.');
+  const secret = process.env['SESSION_SECRET'] || process.env['GOOGLE_CLIENT_SECRET'];
+  if (!secret || secret.length < 16) throw new Error('YouTube token encryption is not configured.');
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, packed.subarray(0, 12));
+  decipher.setAuthTag(packed.subarray(12, 28));
+  return JSON.parse(Buffer.concat([decipher.update(packed.subarray(28)), decipher.final()]).toString('utf8'));
+}
+
+function encryptStoredYouTubeToken(bundle: { accessToken: string; expiresAt: number }): string {
+  const secret = process.env['SESSION_SECRET'] || process.env['GOOGLE_CLIENT_SECRET'];
+  if (!secret || secret.length < 16) throw new Error('YouTube token encryption is not configured.');
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(bundle), 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
+}
+
+async function getWhatsAppYouTubeAccessToken(phone: string): Promise<string | null> {
+  const account = await dbQueryOne<{ user_id: string }>(
+    'SELECT user_id FROM whatsapp_account_links WHERE phone=$1 LIMIT 1', [phone],
+  );
+  if (!account) return null;
+  const row = await dbQueryOne<{
+    encrypted_access_token: string;
+    encrypted_refresh_token: string | null;
+    token_expires_at: string | null;
+  }>(
+    'SELECT encrypted_access_token, encrypted_refresh_token, token_expires_at FROM youtube_connections WHERE user_id=$1 LIMIT 1',
+    [account.user_id],
+  );
+  if (!row) return null;
+  try {
+    const access = decryptStoredYouTubeToken(row.encrypted_access_token);
+    const refresh = row.encrypted_refresh_token
+      ? decryptStoredYouTubeToken(row.encrypted_refresh_token).accessToken
+      : access.refreshToken;
+    const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : access.expiresAt;
+    if (expiresAt > Date.now() + 120_000) return access.accessToken;
+    if (!refresh) return expiresAt > Date.now() ? access.accessToken : null;
+    const clientId = process.env['GOOGLE_CLIENT_ID'] || '';
+    const clientSecret = process.env['GOOGLE_CLIENT_SECRET'] || '';
+    if (!clientId || !clientSecret) return null;
+    const response = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refresh, grant_type: 'refresh_token' }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await response.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string };
+    if (!response.ok || !data.access_token) return null;
+    const nextExpiry = Date.now() + (data.expires_in || 3600) * 1000;
+    await dbQuery(
+      `UPDATE youtube_connections SET encrypted_access_token=$2,
+        encrypted_refresh_token=COALESCE($3, encrypted_refresh_token),
+        token_expires_at=to_timestamp($4 / 1000.0), updated_at=NOW()
+       WHERE user_id=$1`,
+      [account.user_id, encryptStoredYouTubeToken({ accessToken: data.access_token, expiresAt: nextExpiry }),
+       refresh ? encryptStoredYouTubeToken({ accessToken: refresh, expiresAt: nextExpiry }) : null, nextExpiry],
+    );
+    return data.access_token;
+  } catch (error) {
+    console.error('WhatsApp YouTube token restore failed:', error);
+    return null;
+  }
+}
+
 function extractYouTubeChannelInput(message: string) {
   const match = message.match(/https?:\/\/[^\s]+|@[A-Za-z0-9._-]{2,}|\bUC[A-Za-z0-9_-]{20,}\b/i);
   return match?.[0]?.replace(/[),.!?]+$/, '') || '';
 }
 async function executeWhatsAppCreatorTask(message: string): Promise<string | null> {
   const lower = message.toLowerCase();
+  const wantsAnalytics = /analytics|watch time|impressions|click.?through|\bctr\b|retention|traffic source|subscribers gained/i.test(lower) || /amasaha yo kurebwa|igihe cyo kurebwa|isesengura ryimibare/i.test(lower);
   const wantsAudit = /channel|shene|audit|isesengura|sesengur|kundebere|rebera/.test(lower);
   const wantsReuse = /reused|ibisubirwamo|ibirimo byongeye|content reuse|similar video|duplicate/.test(lower);
-  if (!wantsAudit && !wantsReuse) return null;
+  if (!wantsAudit && !wantsReuse && !wantsAnalytics) return null;
   const input = extractYouTubeChannelInput(message);
   if (!input) return 'Yego, ndabikora. Mwoherereze link ya channel ya YouTube (urugero: https://www.youtube.com/@YourChannel) cyangwa channel ID itangirana na UC.';
+  if (wantsAnalytics) {
+    const accessToken = await getWhatsAppYouTubeAccessToken((await dbQueryOne<{ phone: string }>(
+      'SELECT phone FROM whatsapp_contacts WHERE phone=$1 LIMIT 1', [message.match(/.*/)?.[0] || ''],
+    ))?.phone || '');
+    if (!accessToken) return 'Kugira ngo mbone watch time, CTR na retention byawe, banza uhuze YouTube channel yawe muri CreatorPilot AI > Settings > Connect YouTube. Nyuma wongere umbwire.';
+    const end = new Date();
+    const start = new Date(end.getTime() - 28 * 24 * 60 * 60 * 1000);
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    try {
+      const report = await fetchYouTubeAnalyticsReport(accessToken, fmt(start), fmt(end));
+      return [
+        'YouTube Analytics — iminsi 28 ishize',
+        `Views: ${report.views.toLocaleString()}`,
+        `Watch time: ${(report.estimatedMinutesWatched / 60).toFixed(1)} hours`,
+        `Average view duration: ${Math.round(report.averageViewDurationSeconds)} seconds`,
+        `Average view percentage: ${report.averageViewPercentage.toFixed(1)}%`,
+        `Subscribers gained: ${report.subscribersGained.toLocaleString()}`,
+        `Subscribers lost: ${report.subscribersLost.toLocaleString()}`,
+        'Aya ni amakuru yavuye kuri YouTube Analytics API ya channel wahuje.'
+      ].join('\\n\\n').slice(0, 3700);
+    } catch (error) {
+      console.error('WhatsApp private analytics failed:', error);
+      return 'Sinashoboye kubona YouTube Analytics. Reba ko wahuje channel yawe kandi wemeye YouTube Analytics read-only permission muri CreatorPilot AI.';
+    }
+  }
   const apiKey = process.env['YOUTUBE_API_KEY'];
   if (!apiKey) return 'YouTube API ntabwo irashyirwaho kuri server. Nyamuneka hamagara admin cyangwa wongere ugerageze nyuma.';
   try {
