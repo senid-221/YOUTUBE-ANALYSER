@@ -4,7 +4,7 @@ import { AppShell } from '../components/AppShell';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
 import { formatCompactNumber } from '../utils/analyticsLogic';
-import { toAiLanguageName } from '../utils/languageLogic';
+import { toAiLanguageName, type AppLanguage } from '../utils/languageLogic';
 
 interface AuditSection {
   title: string;
@@ -31,6 +31,8 @@ export default function ChannelAnalyzerPage() {
 
   const [loadingLookup, setLoadingLookup] = useState(false);
   const [runningAudit, setRunningAudit] = useState(false);
+  const [showLanguagePrompt, setShowLanguagePrompt] = useState(false);
+  const [auditLanguage, setAuditLanguage] = useState<AppLanguage>(aiLanguage);
   const [error, setError] = useState<string | null>(null);
   const [latestAudit, setLatestAudit] = useState<GeneratedAudit | null>(null);
   const [aiProgress, setAiProgress] = useState<Array<{ stage: string; message: string; provider?: string }>>([]);
@@ -84,7 +86,8 @@ export default function ChannelAnalyzerPage() {
     }
   };
 
-  const handleRunAudit = async () => {
+  const handleRunAudit = async (selectedLanguage: AppLanguage) => {
+    setShowLanguagePrompt(false);
     if (!targetTitle.trim()) {
       setError(
         isEn
@@ -107,7 +110,7 @@ export default function ChannelAnalyzerPage() {
           videoCount: targetVideosCount,
           avgCtr: activeChannel?.avgCtr || 0,
           avgRetention: activeChannel?.avgRetention || 0,
-          language: toAiLanguageName(aiLanguage),
+          language: toAiLanguageName(selectedLanguage),
           recentVideos: targetVideos.slice(0, 12).map((v) => ({
             title: v.title, views: v.views, likes: v.likes, comments: v.comments, publishedAt: v.publishedAt,
           })),
@@ -268,7 +271,7 @@ export default function ChannelAnalyzerPage() {
 
             <button
               type="button"
-              onClick={() => void handleRunAudit()}
+              onClick={() => { setAuditLanguage(aiLanguage); setShowLanguagePrompt(true); }}
               disabled={runningAudit || !targetTitle.trim()}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-medium text-white transition-colors"
             >
@@ -388,6 +391,34 @@ export default function ChannelAnalyzerPage() {
           )}
         </div>
       </div>
+      {showLanguagePrompt && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="audit-language-title">
+          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#0E1525] p-6 shadow-2xl space-y-5">
+            <div>
+              <h2 id="audit-language-title" className="text-lg font-semibold text-slate-50">
+                {isEn ? 'Choose your report language' : 'Hitamo ururimi rwa raporo'}
+              </h2>
+              <p className="mt-2 text-sm text-slate-400">
+                {isEn ? 'AI can understand your channel content in different languages. Select the language you want for the analysis and final report.' : 'AI ishobora gusoma ibikubiye muri shene mu ndimi zitandukanye. Hitamo ururimi ushaka ko isesengura na raporo byandikwamo.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setAuditLanguage('en')} aria-pressed={auditLanguage === 'en'} className={`rounded-xl border p-4 text-left transition-colors ${auditLanguage === 'en' ? 'border-blue-500 bg-blue-950/50 text-white' : 'border-slate-700 bg-[#070B14] text-slate-300'}`}>
+                <span className="block text-sm font-semibold">English</span>
+                <span className="mt-1 block text-xs opacity-70">ENG</span>
+              </button>
+              <button type="button" onClick={() => setAuditLanguage('rw')} aria-pressed={auditLanguage === 'rw'} className={`rounded-xl border p-4 text-left transition-colors ${auditLanguage === 'rw' ? 'border-blue-500 bg-blue-950/50 text-white' : 'border-slate-700 bg-[#070B14] text-slate-300'}`}>
+                <span className="block text-sm font-semibold">Kinyarwanda</span>
+                <span className="mt-1 block text-xs opacity-70">KINY</span>
+              </button>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button type="button" onClick={() => setShowLanguagePrompt(false)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">{isEn ? 'Cancel' : 'Hagarika'}</button>
+              <button type="button" onClick={() => void handleRunAudit(auditLanguage)} disabled={runningAudit} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">{isEn ? 'Start Analysis' : 'Tangira Isesengura'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }
