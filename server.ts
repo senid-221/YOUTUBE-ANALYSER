@@ -50,6 +50,8 @@ import {
   discoverSimilarPublicVideos,
   fetchMostPopularYouTubeVideos,
   fetchPublicChannelProfile,
+  searchPublicYouTubeVideos,
+  fetchPublicVideoComments,
   fetchYouTubeAnalyticsReport,
 } from './server/youtubeService.ts';
 import {
@@ -64,9 +66,11 @@ import {
   generateSeoBundle,
   resolveTargetLanguage,
   streamCreatorAssistant,
+  runResearchSkillWithGemini,
 } from './server/geminiService.ts';
 import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';
 import { generateJsonWithFallback } from './server/aiProvider.ts';
+import { getResearchSkill, RESEARCH_SKILLS } from './server/researchSkills.ts';
 
 dotenv.config();
 
@@ -1341,6 +1345,115 @@ app.post('/api/ai/content-plan', requireAuthenticatedAppUser, async (req, res) =
     res.json({ plan });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Content plan failed' });
+  }
+});
+
+
+app.get('/api/ai/research-skills', requireAuthenticatedAppUser, (_req, res) => {
+  res.json({
+    skills: RESEARCH_SKILLS.map(({ id, name, category, description, requires }) => ({ id, name, category, description, requires })),
+    provider: 'YouTube Data API v3 + Gemini',
+    externalResearchSubscriptionRequired: false,
+  });
+});
+
+const researchSkillSchema = z.object({
+  skillId: z.string().min(2).max(60),
+  topic: z.string().max(180).optional(),
+  channel: z.string().max(300).optional(),
+  videoUrl: z.string().url().max(500).optional(),
+  transcript: z.string().max(30000).optional(),
+  language: z.string().max(40).optional(),
+  country: z.string().max(2).optional(),
+});
+
+app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  const parsed = researchSkillSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide a valid research skill and a topic or channel.' });
+    return;
+  }
+  const skill = getResearchSkill(parsed.data.skillId);
+  if (!skill) {
+    res.status(404).json({ error: 'Research skill not found.' });
+    return;
+  }
+  const hasChannel = Boolean(parsed.data.channel?.trim());
+  const hasTopic = Boolean(parsed.data.topic?.trim());
+  if ((skill.requires === 'channel' && !hasChannel) ||
+      (skill.requires === 'topic' && !hasTopic) ||
+      (skill.requires === 'video' && !parsed.data.videoUrl && !parsed.data.transcript) ||
+      (skill.requires === 'channel_or_topic' && !hasChannel && !hasTopic)) {
+    res.status(400).json({ error: 'This research skill needs the required channel, topic, or video input.' });
+    return;
+  }
+  try {
+    const auth = {
+      accessToken: await getPersistentYouTubeAccessToken(req),
+      apiKey: process.env['YOUTUBE_API_KEY'],
+    };
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    let channelProfile: Awaited<ReturnType<typeof fetchPublicChannelProfile>> | null = null;
+    let videos: Awaited<ReturnType<typeof fetchChannelRecentVideos>> = [];
+    if (hasChannel) {
+      channelProfile = await fetchPublicChannelProfile(parsed.data.channel!, auth);
+      videos = channelProfile.uploadsPlaylistId
+        ? await fetchChannelRecentVideos(channelProfile.uploadsPlaylistId, auth, 12)
+        : [];
+    } else if (hasTopic) {
+      videos = await searchPublicYouTubeVideos(parsed.data.topic!, auth, 15);
+    } else if (parsed.data.videoUrl) {
+      const match = parsed.data.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([A-Za-z0-9_-]{11})/);
+      if (match?.[1]) videos = await searchPublicYouTubeVideos(match[1], auth, 1);
+    }
+    const comments: Array<{ videoTitle: string; text: string; likeCount: number; publishedAt: string }> = [];
+    if (skill.id === 'comment-mining') {
+      for (const video of videos.slice(0, 3)) {
+        try {
+          const rows = await fetchPublicVideoComments(video.id, auth, 15);
+          comments.push(...rows.map((comment) => ({ videoTitle: video.title, ...comment })));
+        } catch {
+          // Comments may be disabled or unavailable for individual videos.
+        }
+      }
+    }
+    const sourceData = {
+      channel: channelProfile ? {
+        id: channelProfile.youtubeChannelId, title: channelProfile.title, handle: channelProfile.handle,
+        description: channelProfile.description, country: channelProfile.country,
+        publishedAt: channelProfile.publishedAt, subscriberCount: channelProfile.subscriberCount,
+        totalViews: channelProfile.viewCount, videoCount: channelProfile.videoCount,
+        publicChannelUrl: 'https://www.youtube.com/channel/' + channelProfile.youtubeChannelId,
+      } : null,
+      videos: videos.map((video) => ({
+        id: video.id, title: video.title, description: video.description.slice(0, 1800),
+        publishedAt: video.publishedAt, views: video.views, likes: video.likes,
+        comments: video.comments, durationSeconds: video.durationSeconds,
+        tags: video.tags.slice(0, 15), url: 'https://www.youtube.com/watch?v=' + video.id,
+      })),
+      publicComments: comments,
+      userProvidedTranscript: parsed.data.transcript || null,
+      dataSource: 'YouTube Data API v3 public metadata and comments; Gemini analysis',
+      sampledVideoCount: videos.length,
+    };
+    const report = await runResearchSkillWithGemini({
+      skillName: skill.name,
+      workflow: skill.workflow,
+      topic: parsed.data.topic,
+      channelTitle: channelProfile?.title,
+      language,
+      sourceData,
+    });
+    res.json({
+      skill: { id: skill.id, name: skill.name, category: skill.category },
+      report,
+      source: { provider: 'YouTube Data API v3 + Gemini', videoCount: videos.length, commentCount: comments.length },
+      generatedAt: new Date().toISOString(),
+      notice: 'Research is based on the public sample returned by YouTube API and supplied text. It is not a complete YouTube-wide scan or an official YouTube policy decision.',
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Research skill failed.';
+    res.status(502).json({ error: message });
   }
 });
 
