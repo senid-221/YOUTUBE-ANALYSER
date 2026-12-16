@@ -71,6 +71,76 @@ dotenv.config();
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+function youtubeTokenEncryptionKey(): Buffer {
+  const secret = process.env['SESSION_SECRET'] || process.env['GOOGLE_CLIENT_SECRET'];
+  if (!secret || secret.length < 16) throw new Error('Set a stable SESSION_SECRET (at least 16 characters) to persist YouTube OAuth securely.');
+  return crypto.createHash('sha256').update(secret).digest();
+}
+
+function encryptYouTubeBundle(bundle: { accessToken: string; refreshToken?: string; expiresAt: number; scope?: string; googleEmail?: string }) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', youtubeTokenEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(bundle), 'utf8'), cipher.final()]);
+  return { encrypted: Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64') };
+}
+
+function decryptYouTubeBundle(value: string) {
+  const packed = Buffer.from(value, 'base64');
+  if (packed.length < 29) throw new Error('Stored YouTube token is invalid.');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', youtubeTokenEncryptionKey(), packed.subarray(0, 12));
+  decipher.setAuthTag(packed.subarray(12, 28));
+  const clear = Buffer.concat([decipher.update(packed.subarray(28)), decipher.final()]);
+  return JSON.parse(clear.toString('utf8')) as { accessToken: string; refreshToken?: string; expiresAt: number; scope?: string; googleEmail?: string };
+}
+
+async function restoreYouTubeSession(req: AuthenticatedRequest): Promise<string | null> {
+  const userId = req.appSessionUser?.uid;
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  if (!userId || !sid) return null;
+  const row = await dbQueryOne<{ encrypted_access_token: string; encrypted_refresh_token: string | null; token_expires_at: string | null; google_account_email: string | null; granted_scopes: string[] }>(
+    'SELECT encrypted_access_token, encrypted_refresh_token, token_expires_at, google_account_email, granted_scopes FROM youtube_connections WHERE user_id = $1 LIMIT 1',
+    [userId],
+  );
+  if (!row) return null;
+  try {
+    const bundle = decryptYouTubeBundle(row.encrypted_access_token);
+    if (row.encrypted_refresh_token) bundle.refreshToken = decryptYouTubeBundle(row.encrypted_refresh_token).refreshToken || bundle.refreshToken;
+    if (row.token_expires_at) bundle.expiresAt = new Date(row.token_expires_at).getTime();
+    bundle.googleEmail = row.google_account_email || bundle.googleEmail;
+    bundle.scope = Array.isArray(row.granted_scopes) ? row.granted_scopes.join(' ') : bundle.scope;
+    saveYouTubeSession(sid, bundle);
+    return sid;
+  } catch (error) {
+    console.error('Could not restore YouTube OAuth token:', error);
+    return null;
+  }
+}
+
+async function persistYouTubeSession(userId: string, sid: string): Promise<void> {
+  const bundle = getYouTubeSession(sid);
+  if (!bundle) return;
+  const access = encryptYouTubeBundle(bundle).encrypted;
+  const refresh = bundle.refreshToken ? encryptYouTubeBundle({ ...bundle, accessToken: bundle.refreshToken, refreshToken: bundle.refreshToken }).encrypted : null;
+  await dbQueryOne(
+    `INSERT INTO youtube_connections (user_id, google_account_email, encrypted_access_token, encrypted_refresh_token, token_expires_at, granted_scopes)
+     VALUES ($1, $2, $3, $4, to_timestamp($5 / 1000.0), $6)
+     ON CONFLICT (user_id) DO UPDATE SET google_account_email = EXCLUDED.google_account_email,
+       encrypted_access_token = EXCLUDED.encrypted_access_token, encrypted_refresh_token = EXCLUDED.encrypted_refresh_token,
+       token_expires_at = EXCLUDED.token_expires_at, granted_scopes = EXCLUDED.granted_scopes, updated_at = NOW()
+     RETURNING user_id`,
+    [userId, bundle.googleEmail || null, access, refresh, bundle.expiresAt, (bundle.scope || '').split(' ').filter(Boolean)],
+  );
+}
+
+async function getPersistentYouTubeAccessToken(req: AuthenticatedRequest): Promise<string | null> {
+  const sid = await restoreYouTubeSession(req);
+  if (!sid) return null;
+  const token = await getValidYouTubeAccessToken(sid);
+  if (token && req.appSessionUser?.uid) await persistYouTubeSession(req.appSessionUser.uid, sid);
+  return token;
+}
+
 const YOUTUBE_SCOPES = [
   'openid',
   'email',
@@ -755,6 +825,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       scope: tokenData.scope,
       googleEmail,
     });
+    if (req.appSessionUser?.uid) await persistYouTubeSession(req.appSessionUser.uid, sessionId);
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
       ...BASE_COOKIE_OPTIONS,
@@ -770,9 +841,8 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
   }
 });
 
-app.get('/api/oauth/youtube/status', (req: AuthenticatedRequest, res) => {
-  const isVerified = Boolean(req.appSessionUser?.uid && req.appSessionUser.email_verified);
-  const sid = isVerified ? (req.cookies?.[SESSION_COOKIE_NAME] as string | undefined) : undefined;
+app.get('/api/oauth/youtube/status', async (req: AuthenticatedRequest, res) => {
+  const sid = req.appSessionUser?.email_verified ? await restoreYouTubeSession(req) : null;
   const session = sid ? getYouTubeSession(sid) : null;
   res.json({
     connected: Boolean(session),
@@ -791,6 +861,7 @@ app.post('/api/oauth/youtube/disconnect', requireAuthenticatedAppUser, (req, res
   }
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   deleteYouTubeSession(sid);
+  if (req.appSessionUser?.uid) await dbQueryOne('DELETE FROM youtube_connections WHERE user_id = $1 RETURNING user_id', [req.appSessionUser.uid]);
   res.clearCookie(SESSION_COOKIE_NAME, BASE_COOKIE_OPTIONS);
   res.json({ ok: true });
 });
@@ -800,7 +871,7 @@ app.post('/api/oauth/youtube/disconnect', requireAuthenticatedAppUser, (req, res
 // ==================================================
 app.get('/api/youtube/my-channels', requireAuthenticatedAppUser, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getValidYouTubeAccessToken(sid);
+  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
   if (!accessToken) {
     res.status(401).json({
       error: 'No active YouTube OAuth session. Connect your YouTube account first.',
