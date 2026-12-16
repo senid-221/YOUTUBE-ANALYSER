@@ -46,7 +46,8 @@ import {
 } from './server/stripeService.ts';
 import {
   fetchAuthorizedChannels,
-  fetchChannelRecentVideos,\n  discoverSimilarPublicVideos,
+  fetchChannelRecentVideos,
+  discoverSimilarPublicVideos,
   fetchMostPopularYouTubeVideos,
   fetchPublicChannelProfile,
   fetchYouTubeAnalyticsReport,
@@ -63,7 +64,8 @@ import {
   resolveTargetLanguage,
   streamCreatorAssistant,
 } from './server/geminiService.ts';
-import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';\nimport { generateJsonWithFallback } from './server/aiProvider.ts';
+import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';
+import { generateJsonWithFallback } from './server/aiProvider.ts';
 
 dotenv.config();
 
@@ -171,7 +173,8 @@ app.get('/api/health', (_req, res) => {
     service: 'creatorpilot-ai',
     timestamp: new Date().toISOString(),
     capabilities: {
-      openaiConfigured: Boolean(process.env['OPENAI_API_KEY']),\n      aiPrimaryProvider: 'openai',\n      aiFallbackProvider: 'gemini',\n      geminiConfigured: Boolean(
+      openaiConfigured: Boolean(process.env['OPENAI_API_KEY']),
+      aiPrimaryProvider: 'openai',\n      aiFallbackProvider: 'gemini',\n      geminiConfigured: Boolean(
         process.env['GEMINI_API_KEY'] && process.env['GEMINI_API_KEY'] !== 'MY_GEMINI_API_KEY',
       ),
       youtubeOAuthConfigured: Boolean(
