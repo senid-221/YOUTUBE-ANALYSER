@@ -100,6 +100,10 @@ export default function DashboardPage() {
     >
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <div className="p-5 rounded-xl bg-[#0E1525] border border-slate-800/80">
+          <div className="flex items-center gap-3 mb-3">
+            {activeChannel.thumbnailUrl ? <img src={activeChannel.thumbnailUrl} alt={`${activeChannel.title} profile`} className="h-12 w-12 rounded-full object-cover border border-slate-700" /> : <div className="h-12 w-12 rounded-full bg-slate-800 flex items-center justify-center text-slate-300 font-semibold">{activeChannel.title.slice(0,1).toUpperCase()}</div>}
+            <div className="min-w-0"><div className="text-sm font-semibold text-slate-100 truncate">{activeChannel.title}</div><div className="text-xs text-slate-400 truncate">{activeChannel.handle}</div></div>
+          </div>
           <div className="text-xs text-slate-400">
             {isEn ? 'Subscribers' : 'Abiyandikishije (Subscribers)'}
           </div>
@@ -153,13 +157,7 @@ export default function DashboardPage() {
           <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-50">
             {activeChannel.watchTimeHours > 0
               ? `${activeChannel.watchTimeHours.toLocaleString('en-US')} ${isEn ? 'hrs' : 'amasaha'}`
-              : youtubeStatus.connected
-                ? isEn
-                  ? '0 hrs'
-                  : '0 amasaha'
-                : isEn
-                  ? 'Requires OAuth'
-                  : 'Bisaba OAuth'}
+              : isEn ? 'Not available yet' : 'Ntabwo araboneka'}
           </div>
           <div className="mt-1.5 text-xs text-slate-400 flex items-center gap-1.5">
             <span>
@@ -229,18 +227,18 @@ export default function DashboardPage() {
           {dailyPerformance.length === 0 ? (
             <div className="h-72 flex flex-col items-center justify-center text-center px-6 border border-dashed border-slate-800 rounded-lg">
               <p className="text-sm text-slate-300 font-medium">
-                {isEn ? 'No 28-day metrics available yet' : 'Nta mibare y’iminsi 28 iraboneka'}
+                {isEn ? '28-day analytics are not available yet' : 'Imibare y’iminsi 28 ntiraboneka'}
               </p>
               <p className="text-xs text-slate-400 mt-1 max-w-md">
                 {isEn
-                  ? 'Authorize your YouTube channel to load daily views, watch hours, and subscriber changes.'
-                  : 'Emeza shene yawe kuri YouTube kugira ngo ubone imibare ya buri munsi y’abareba, amasaha, n’abiyandikisha.'}
+                  ? 'Watch time and daily analytics are private. Connect the correct YouTube channel and approve the read-only YouTube Analytics permission. If already connected, reconnect to refresh permissions.'
+                  : 'Amasaha yo kurebwa n’imibare ya buri munsi ni amakuru yihariye. Huza shene nyayo kandi wemerere porogaramu gusoma YouTube Analytics. Niba wari warayihuje, ongera uyihuze kugira ngo yongere uburenganzira.'}
               </p>
               <Link
                 to="/channels"
                 className="mt-4 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white"
               >
-                {isEn ? 'Connect YouTube OAuth' : 'Huza YouTube OAuth'}
+                {isEn ? 'Connect / Reconnect YouTube' : 'Huza / Ongera uhuze YouTube'}
               </Link>
             </div>
           ) : (
