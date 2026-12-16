@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Search, Tv } from 'lucide-react';
+import { CheckCircle2, Search, Tv, Trash2 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { YouTubeConnectButton } from '../components/YouTubeConnectButton';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -16,6 +16,7 @@ export default function ChannelsPage() {
     activeChannel,
     setActiveChannelId,
     saveConnectedChannel,
+    removeChannel,
     youtubeStatus,
     aiLanguage,
   } = useWorkspace();
@@ -25,6 +26,7 @@ export default function ChannelsPage() {
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupNotice, setLookupNotice] = useState<string | null>(null);
+  const [removingChannelId, setRemovingChannelId] = useState<string | null>(null);
 
   const handlePublicLookup = async (e: FormEvent) => {
     e.preventDefault();
@@ -233,6 +235,16 @@ export default function ChannelsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {channels.map((ch) => {
               const isSelected = ch.id === activeChannel?.id;
+              const handleRemove = async () => {
+                const confirmed = window.confirm(isEn
+                  ? `Remove ${ch.title} from your saved channels?`
+                  : `Urashaka gukura ${ch.title} muri shene zibitswe?`);
+                if (!confirmed) return;
+                setRemovingChannelId(ch.id);
+                try { await removeChannel(ch.id); }
+                catch (error) { setLookupError(error instanceof Error ? error.message : (isEn ? 'Could not remove channel.' : 'Ntibyashobotse gukuraho shene.')); }
+                finally { setRemovingChannelId(null); }
+              };
               return (
                 <div
                   key={ch.id}
@@ -297,6 +309,17 @@ export default function ChannelsPage() {
                       : isEn
                         ? 'Select This Channel'
                         : 'Hitamo Iyi Shene'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemove()}
+                    disabled={removingChannelId === ch.id}
+                    className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200 hover:bg-red-500/20 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4 text-white" />
+                    {removingChannelId === ch.id
+                      ? (isEn ? 'Removing...' : 'Birakurwaho...')
+                      : (isEn ? 'Remove Channel' : 'Kuraho Shene')}
                   </button>
                 </div>
               );
