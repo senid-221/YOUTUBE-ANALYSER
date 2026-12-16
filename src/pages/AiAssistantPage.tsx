@@ -181,7 +181,7 @@ export default function AiAssistantPage() {
     setError(null);
     setRunningResearch(true);
     try {
-      const looksLikeChannel = /^(UC[A-Za-z0-9_-]{20,}|@|https?:\\/\\/(www\\.)?youtube\\.com\\/(channel|@|c|user))/i.test(target);
+      const looksLikeChannel = /^(UC[A-Za-z0-9_-]{20,}|@|https?:\/\/(www\.)?youtube\.com\/(channel|@|c|user))/i.test(target);
       const payload: Record<string, string> = {
         skillId: skill.id,
         language: toAiLanguageName(aiLanguage),
