@@ -171,6 +171,74 @@ export async function analyzePublicYouTubeVideo(
   return { videoUrl, ...parsed };
 }
 
+
+export async function runResearchSkillWithGemini(payload: {
+  skillName: string;
+  workflow: string;
+  topic?: string;
+  channelTitle?: string;
+  language?: string;
+  sourceData: unknown;
+}) {
+  const targetLang = resolveTargetLanguage(payload.language);
+  const apiKey = process.env['GEMINI_API_KEY'];
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error('GEMINI_API_KEY is required for Research Skills.');
+  }
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      title: { type: 'STRING' },
+      executiveSummary: { type: 'STRING' },
+      findings: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+        heading: { type: 'STRING' }, detail: { type: 'STRING' }, evidence: { type: 'ARRAY', items: { type: 'STRING' } }, confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] }
+      }, required: ['heading', 'detail', 'evidence', 'confidence'] } },
+      opportunities: { type: 'ARRAY', items: { type: 'STRING' } },
+      actionPlan: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+        priority: { type: 'STRING', enum: ['now', 'next', 'later'] }, action: { type: 'STRING' }, reason: { type: 'STRING' }
+      }, required: ['priority', 'action', 'reason'] } },
+      limitations: { type: 'ARRAY', items: { type: 'STRING' } }
+    },
+    required: ['title', 'executiveSummary', 'findings', 'opportunities', 'actionPlan', 'limitations']
+  };
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/'
+    + encodeURIComponent(MODEL_NAME) + ':generateContent?key=' + encodeURIComponent(apiKey);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text:
+        'You are CreatorPilot AI Research, implementing a practical YouTube research workflow inspired by open-source agent skills. Respond entirely in clear natural ' + targetLang + '. '
+        + 'Execute this workflow: ' + payload.workflow + ' Ground every finding in sourceData. Never invent metrics, transcripts, demographics, revenue, sponsorships, algorithm details, policy outcomes, or timestamps. '
+        + 'Cite evidence by naming exact supplied video titles, channel names, comment excerpts, or metric values. Mark uncertainty honestly. Public metrics are not private YouTube Analytics. Similarity or policy-risk analysis is not a legal conclusion. ' 
+        + 'If sourceData is insufficient, state what is missing in limitations and provide useful next steps instead of pretending the research is complete. Return JSON only.'
+      }] },
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+        skill: payload.skillName,
+        topic: payload.topic || null,
+        channel: payload.channelTitle || null,
+        sourceData: payload.sourceData,
+      }) }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema },
+    }),
+  });
+  const result = await response.json().catch(() => ({})) as {
+    error?: { message?: string };
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  if (!response.ok) throw new Error(result.error?.message || 'Gemini Research Skill failed (HTTP ' + response.status + ').');
+  const raw = result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+  if (!raw) throw new Error('Gemini returned no research report.');
+  return JSON.parse(raw) as {
+    title: string; executiveSummary: string;
+    findings: Array<{ heading: string; detail: string; evidence: string[]; confidence: 'high' | 'medium' | 'low' }>;
+    opportunities: string[];
+    actionPlan: Array<{ priority: 'now' | 'next' | 'later'; action: string; reason: string }>;
+    limitations: string[];
+  };
+}
+
 export async function analyzeReusedContentRisk(payload: {
   videoTitle: string;
   description: string;
