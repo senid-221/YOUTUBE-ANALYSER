@@ -5,6 +5,14 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
 import { toAiLanguageName } from '../utils/languageLogic';
 
+interface ResearchSkill {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  requires: 'channel' | 'topic' | 'video' | 'channel_or_topic';
+}
+
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -50,6 +58,27 @@ export default function AiAssistantPage() {
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [researchSkills, setResearchSkills] = useState<ResearchSkill[]>([]);
+  const [selectedSkill, setSelectedSkill] = useState('trend-report');
+  const [researchTarget, setResearchTarget] = useState(activeChannel?.handle || activeChannel?.id || '');
+  const [runningResearch, setRunningResearch] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiFetch('/api/ai/research-skills')
+      .then((response) => response.json())
+      .then((data: { skills?: ResearchSkill[] }) => {
+        if (!cancelled && data.skills) setResearchSkills(data.skills);
+      })
+      .catch(() => {
+        if (!cancelled) setError(isEn ? 'Research Skills could not be loaded.' : 'Research Skills ntizashoboye gufunguka.');
+      });
+    return () => { cancelled = true; };
+  }, [isEn]);
+
+  useEffect(() => {
+    if (activeChannel && !researchTarget) setResearchTarget(activeChannel.handle || activeChannel.id);
+  }, [activeChannel?.id]);
 
   useEffect(() => {
     setMessages((prev) =>
@@ -145,6 +174,69 @@ export default function AiAssistantPage() {
     }
   };
 
+  const handleRunResearch = async () => {
+    const skill = researchSkills.find((item) => item.id === selectedSkill);
+    const target = researchTarget.trim();
+    if (!skill || !target || runningResearch) return;
+    setError(null);
+    setRunningResearch(true);
+    try {
+      const looksLikeChannel = /^(UC[A-Za-z0-9_-]{20,}|@|https?:\\/\\/(www\\.)?youtube\\.com\\/(channel|@|c|user))/i.test(target);
+      const payload: Record<string, string> = {
+        skillId: skill.id,
+        language: toAiLanguageName(aiLanguage),
+      };
+      if (skill.requires === 'channel' || (skill.requires === 'channel_or_topic' && looksLikeChannel)) payload.channel = target;
+      else if (skill.requires === 'video') payload.videoUrl = target;
+      else payload.topic = target;
+      const response = await apiFetch('/api/ai/research-skills/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json() as {
+        report?: {
+          title: string; executiveSummary: string;
+          findings: Array<{ heading: string; detail: string; evidence: string[]; confidence: string }>;
+          opportunities: string[];
+          actionPlan: Array<{ priority: string; action: string; reason: string }>;
+          limitations: string[];
+        };
+        source?: { videoCount: number; commentCount: number };
+        error?: string;
+      };
+      if (!response.ok || !data.report) throw new Error(data.error || (isEn ? 'Research failed.' : 'Ubushakashatsi bwanze.'));
+      const report = data.report;
+      const lines = [
+        `## ${report.title}`,
+        report.executiveSummary,
+        '',
+        isEn ? 'FINDINGS' : 'IBYAVUYE MU BUSHAKASHATSI',
+        ...report.findings.flatMap((item) => [`• ${item.heading} [${item.confidence}]`, item.detail, ...item.evidence.map((e) => `  - ${e}`)]),
+        '',
+        isEn ? 'OPPORTUNITIES' : 'AMAHIRWE',
+        ...report.opportunities.map((item) => `• ${item}`),
+        '',
+        isEn ? 'ACTION PLAN' : 'GAHUNDA Y’IBIKORWA',
+        ...report.actionPlan.map((item) => `• [${item.priority}] ${item.action} — ${item.reason}`),
+        '',
+        isEn ? 'LIMITATIONS' : 'IMIPAKA Y’UBUSHAKASHATSI',
+        ...report.limitations.map((item) => `• ${item}`),
+        '',
+        isEn ? `Sources: YouTube Data API · ${data.source?.videoCount || 0} videos · ${data.source?.commentCount || 0} comments · Gemini` : `Aho amakuru yavuye: YouTube Data API · videos ${data.source?.videoCount || 0} · comments ${data.source?.commentCount || 0} · Gemini`,
+      ];
+      setMessages((prev) => [...prev, {
+        id: `research_${Date.now()}`,
+        role: 'assistant',
+        content: lines.join('\\n'),
+      }]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isEn ? 'Research failed.' : 'Ubushakashatsi bwanze.'));
+    } finally {
+      setRunningResearch(false);
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     void sendMessage(input);
@@ -163,6 +255,24 @@ export default function AiAssistantPage() {
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-4 space-y-4">
+          <div className="p-5 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+              <Sparkles className="w-4 h-4 text-cyan-300" />
+              <span>{isEn ? 'YouTube Research Skills' : 'Ubushakashatsi bwa YouTube'}</span>
+            </div>
+            <p className="text-xs text-slate-400">{isEn ? '17 research workflows powered by YouTube Data API and Gemini. No TubeLab account or subscription.' : 'Uburyo 17 bw’ubushakashatsi bukoresha YouTube Data API na Gemini. Nta konti cyangwa subscription ya TubeLab bisabwa.'}</p>
+            <label htmlFor="research-skill" className="block text-xs text-slate-300">{isEn ? 'Choose a research skill' : 'Hitamo uburyo bw’ubushakashatsi'}</label>
+            <select id="research-skill" value={selectedSkill} onChange={(e) => setSelectedSkill(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100">
+              {researchSkills.map((skill) => <option key={skill.id} value={skill.id}>{skill.category} · {skill.name}</option>)}
+            </select>
+            {researchSkills.find((skill) => skill.id === selectedSkill) && <p className="text-xs text-slate-400">{researchSkills.find((skill) => skill.id === selectedSkill)?.description}</p>}
+            <label htmlFor="research-target" className="block text-xs text-slate-300">{isEn ? 'Topic, channel URL / ID, or video URL' : 'Topic, link/ID ya channel cyangwa video'}</label>
+            <input id="research-target" value={researchTarget} onChange={(e) => setResearchTarget(e.target.value)} placeholder={isEn ? 'e.g. fitness for beginners or @channel' : 'Urugero: fitness for beginners cyangwa @channel'} className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100" />
+            <button type="button" onClick={() => void handleRunResearch()} disabled={runningResearch || !researchTarget.trim() || !researchSkills.length} className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-sm font-semibold text-white">
+              <Sparkles className="w-4 h-4" />
+              {runningResearch ? (isEn ? 'Researching...' : 'Turimo gukora ubushakashatsi...') : (isEn ? 'Run Research' : 'Tangira Ubushakashatsi')}
+            </button>
+          </div>
           <div className="p-5 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <Sparkles className="w-4 h-4 text-blue-400" />
