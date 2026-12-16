@@ -39,12 +39,15 @@ export async function generateJsonWithFallback<T>(
   input: string,
   schema: Record<string, unknown>,
   onProgress?: AiProgress,
+  preferredProvider: 'auto' | AiProvider = 'auto',
 ): Promise<T> {
   const openAiKey = process.env.OPENAI_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY;
   let primaryError: Error | null = null;
 
-  if (openAiKey) {
+  const providerOrder: AiProvider[] = preferredProvider === 'auto' ? ['openai', 'gemini'] : [preferredProvider, preferredProvider === 'openai' ? 'gemini' : 'openai'];
+  const primaryProvider = providerOrder[0];
+  if (primaryProvider === 'openai' && openAiKey) {
     try {
       onProgress?.({ stage: 'primary', provider: 'openai', message: 'OpenAI is reviewing channel metrics and preparing the structured audit.' });
       const content = await requestWithRetry('https://api.openai.com/v1/chat/completions', {
@@ -65,8 +68,17 @@ export async function generateJsonWithFallback<T>(
       primaryError = error instanceof Error ? error : new Error(String(error));
       onProgress?.({ stage: 'fallback', provider: 'gemini', message: 'OpenAI is unavailable. Switching to Gemini automatically.' });
     }
+  } else if (primaryProvider === 'gemini') {
+    onProgress?.({ stage: 'primary', provider: 'gemini', message: 'Gemini is the selected AI provider.' });
   } else {
     onProgress?.({ stage: 'fallback', provider: 'gemini', message: 'OPENAI_API_KEY is not configured. Using Gemini fallback.' });
+  }
+
+  if (primaryProvider === 'gemini' && geminiKey && geminiKey !== 'MY_GEMINI_API_KEY') {
+    const content = await requestWithRetry(
+      `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.5-flash'}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ systemInstruction: { parts: [{ text: systemInstruction }] }, contents: [{ role: 'user', parts: [{ text: input + '\\nReturn valid JSON matching this schema: ' + JSON.stringify(schema) }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2 } }) }, 'gemini', onProgress);
+    return JSON.parse(content) as T;
   }
 
   if (!geminiKey || geminiKey === 'MY_GEMINI_API_KEY') {
