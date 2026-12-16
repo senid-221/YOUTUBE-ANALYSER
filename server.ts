@@ -251,6 +251,7 @@ app.get('/api/health', (_req, res) => {
       openaiConfigured: Boolean(process.env['OPENAI_API_KEY']),
       aiPrimaryProvider: 'openai',
       aiFallbackProvider: 'gemini',
+      aiProviders: { openai: Boolean(process.env['OPENAI_API_KEY']), gemini: Boolean(process.env['GEMINI_API_KEY'] && process.env['GEMINI_API_KEY'] !== 'MY_GEMINI_API_KEY') },
       geminiConfigured: Boolean(
         process.env['GEMINI_API_KEY'] && process.env['GEMINI_API_KEY'] !== 'MY_GEMINI_API_KEY',
       ),
@@ -1443,6 +1444,7 @@ app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, async (req:
       channelTitle: channelProfile?.title,
       language,
       sourceData,
+      provider: parsed.data.provider,
     });
     res.json({
       skill: { id: skill.id, name: skill.name, category: skill.category },
@@ -1498,6 +1500,7 @@ const chatSchema = z.object({
     .default([]),
   channelContext: z.string().max(4000).optional(),
   language: z.string().max(40).optional(),
+  provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
 });
 
 app.post('/api/ai/chat', requireAuthenticatedAppUser, async (req, res) => {
