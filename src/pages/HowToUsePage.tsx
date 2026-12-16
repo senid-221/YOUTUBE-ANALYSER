@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, ExternalLink, ShieldCheck, Youtube } from 'lucide-react';
+import { Compass, MessageCircle, CircleHelp, ShieldCheck, Youtube } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -31,7 +31,7 @@ export default function HowToUsePage() {
       <div className="space-y-6">
         <section className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-4 sm:p-6">
           <div className="flex items-start gap-3">
-            <BookOpen className="mt-1 h-5 w-5 shrink-0 text-blue-300" />
+            <Compass className="mt-1 h-7 w-7 shrink-0 text-white" />
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Your quick-start path' : 'Intambwe zo gutangira'}</h2>
               <p className="mt-1 text-sm leading-6 text-slate-300">{isEn ? 'Complete the steps below in order. Connect a channel before requesting private analytics.' : 'Kurikirana izi ntambwe. Banza uhuze shene mbere yo gusaba analytics yihariye.'}</p>
@@ -53,21 +53,14 @@ export default function HowToUsePage() {
           ))}
         </section>
 
-        <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <article className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-5">
-            <div className="flex items-center gap-2"><Youtube className="h-5 w-5 text-red-300" /><h2 className="text-sm font-semibold text-slate-100">{isEn ? 'What the APIs can really do' : 'Ibyo APIs zishobora gukora koko'}</h2></div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">{isEn ? 'YouTube Data API provides public channel/video data. YouTube Analytics provides private metrics only after the channel owner grants OAuth consent. AI analysis is generated from the available evidence.' : 'YouTube Data API itanga amakuru rusange ya channel na video. YouTube Analytics itanga imibare yihariye ari uko nyirayo yemeye OAuth. Gemini ikora isesengura ishingiye ku bimenyetso biboneka.'}</p>
-          </article>
-          <article className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-5">
-            <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-300" /><h2 className="text-sm font-semibold text-slate-100">{isEn ? 'Important limitations' : 'Iby’ingenzi ugomba kumenya'}</h2></div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">{isEn ? 'No API reveals YouTube’s private recommendation algorithm or the complete Content ID matching database. Reused-content checks are risk assessments, not legal or guaranteed decisions. Copyright drafts do not guarantee claim or strike removal.' : 'Nta API itanga algorithm y’ibanga ya YouTube cyangwa database yose ya Content ID. Igenzura rya reused content ni isuzuma ry’ibyago, si umwanzuro w’amategeko cyangwa garanti. Inyandiko za copyright ntizemeza ko claim cyangwa strike bizakurwaho.'}</p>
-          </article>
-        </section>
-
         <section className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-5">
-          <div className="flex items-center gap-2"><CircleHelp className="h-5 w-5 text-blue-300" /><h2 className="text-sm font-semibold text-slate-100">{isEn ? 'Need help?' : 'Ukeneye ubufasha?'}</h2></div>
-          <p className="mt-2 text-sm leading-6 text-slate-400">{isEn ? 'If a feature fails, check Settings and the API health status first. Missing credentials or missing Google consent can prevent a real API response.' : 'Iyo igikoresho kidakora, banza urebe Settings na API health status. Credentials zibura cyangwa uruhushya rwa Google rutatanzwe bishobora kubuza API gusubiza.'}</p>
-          <Link to="/settings" className="mt-3 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-blue-300 hover:text-blue-200">{isEn ? 'Open Settings' : 'Fungura Igenamiterere'} <ExternalLink className="h-4 w-4" /></Link>
+          <div className="flex items-center gap-3"><CircleHelp className="h-7 w-7 text-white" /><h2 className="text-sm font-semibold text-slate-100">{isEn ? 'Need help?' : 'Ukeneye ubufasha?'}</h2></div>
+          <p className="mt-2 text-sm leading-6 text-slate-300">{isEn ? 'Contact the Admin directly on WhatsApp for assistance.' : 'Ukeneye ubufasha? Vugana na Admin kuri WhatsApp.'}</p>
+          <a href="https://wa.me/250791537354" target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-slate-950 transition hover:bg-slate-200">
+            <MessageCircle className="h-6 w-6 text-slate-950" />
+            {isEn ? 'Chat with Admin on WhatsApp' : 'Andikira Admin kuri WhatsApp'}
+            <span className="ml-1 font-mono">+250 791 537 354</span>
+          </a>
         </section>
       </div>
     </AppShell>
