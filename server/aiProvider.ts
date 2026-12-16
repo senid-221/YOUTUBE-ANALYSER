@@ -63,7 +63,7 @@ export async function generateJsonWithFallback<T>(
             method: 'POST',
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+              model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
               temperature: 0.2,
               response_format: { type: 'json_object' },
               messages: [
@@ -114,7 +114,7 @@ export async function streamTextWithFallback(args: {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+            model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
             stream: true,
             messages: [
               { role: 'system', content: args.systemInstruction },
