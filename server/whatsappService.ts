@@ -523,7 +523,27 @@ export async function processWhatsAppWebhook(payload: any) {
       const messages = Array.isArray(value.messages) ? value.messages : [];
       for (const message of messages) {
         const contact = contacts.find((item: any) => item?.wa_id === message?.from);
-        await processIncomingMessage(message, contact);
+        try {
+          await processIncomingMessage(message, contact);
+        } catch (error) {
+          // Never let one malformed/failed message abort the whole Meta webhook batch.
+          // Log the technical cause without logging message text or customer secrets.
+          console.error('WhatsApp inbound message processing failed:', {
+            messageId: typeof message?.id === 'string' ? message.id : 'unknown',
+            error: error instanceof Error ? error.message : String(error),
+          });
+          const phone = typeof message?.from === 'string' ? message.from : '';
+          if (phone) {
+            try {
+              await sendWhatsAppText(
+                phone,
+                'Ubutumwa bwawe twabwakiriye, ariko habaye ikibazo cya tekiniki mu kubusubiza. Ongera ugerageze mu kanya gato. Niba bikomeje, twandikire kuri CreatorPilot AI support.',
+              );
+            } catch (sendError) {
+              console.error('WhatsApp technical fallback reply failed:', sendError instanceof Error ? sendError.message : sendError);
+            }
+          }
+        }
       }
       const statuses = Array.isArray(value.statuses) ? value.statuses : [];
       for (const status of statuses) {
