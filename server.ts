@@ -71,6 +71,7 @@ import {
 import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';
 import { generateJsonWithFallback } from './server/aiProvider.ts';
 import { getResearchSkill, RESEARCH_SKILLS } from './server/researchSkills.ts';
+import { processWhatsAppWebhook, verifyWhatsAppSignature, ensureWhatsAppSchema, listWhatsAppConversations, listWhatsAppMessages, saveWhatsAppManualReply } from './server/whatsappService.ts';
 
 dotenv.config();
 
@@ -214,7 +215,7 @@ app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req
   }
 });
 
-// WhatsApp Cloud API webhook verification and signature validation.
+// WhatsApp Cloud API webhook: verify Meta subscription and process signed events.
 app.get('/api/whatsapp/webhook', (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
@@ -226,23 +227,21 @@ app.get('/api/whatsapp/webhook', (req, res) => {
   }
   res.sendStatus(403);
 });
-app.post('/api/whatsapp/webhook', express.raw({ type: 'application/json', limit: '8mb' }), (req, res) => {
+app.post('/api/whatsapp/webhook', express.raw({ type: 'application/json', limit: '8mb' }), async (req, res) => {
   const appSecret = process.env['WHATSAPP_APP_SECRET'];
   const signature = req.header('x-hub-signature-256') || '';
-  if (!appSecret || !signature.startsWith('sha256=') || !Buffer.isBuffer(req.body)) {
+  if (!appSecret || !Buffer.isBuffer(req.body) || !verifyWhatsAppSignature(req.body, signature, appSecret)) {
     res.sendStatus(401);
     return;
   }
-  const expected = 'sha256=' + crypto.createHmac('sha256', appSecret).update(req.body).digest('hex');
-  const suppliedBuffer = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-  if (suppliedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)) {
-    res.sendStatus(401);
-    return;
+  try {
+    const payload = JSON.parse(req.body.toString('utf8'));
+    await processWhatsAppWebhook(payload);
+    res.sendStatus(200);
+  } catch (error) {
+    console.error('WhatsApp webhook processing failed:', error);
+    res.status(500).json({ error: 'WhatsApp event processing failed. Meta may retry this event.' });
   }
-  // Acknowledge only authenticated Meta events. Payment verification/activation
-  // remains a separate trusted workflow and is never triggered by a screenshot alone.
-  res.sendStatus(200);
 });
 
 app.use(express.json({ limit: '8mb' }));
@@ -1782,6 +1781,28 @@ function isCreatorPilotAdmin(req: AuthenticatedRequest) {
   const email=process.env['CREATORPILOT_ADMIN_EMAIL']?.trim().toLowerCase();
   return Boolean(email&&req.appUser?.email?.toLowerCase()===email);
 }
+
+// WhatsApp inbox is restricted to the configured CreatorPilot administrator.
+app.get('/api/admin/whatsapp/conversations', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  if (!isCreatorPilotAdmin(req)) { res.status(403).json({ error: 'Admin access required.' }); return; }
+  try { res.json({ conversations: await listWhatsAppConversations() }); }
+  catch (error) { console.error('WhatsApp conversations failed:', error); res.status(503).json({ error: 'Could not load WhatsApp conversations.' }); }
+});
+app.get('/api/admin/whatsapp/messages/:phone', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  if (!isCreatorPilotAdmin(req)) { res.status(403).json({ error: 'Admin access required.' }); return; }
+  const phone = String(req.params['phone'] || '').replace(/[^0-9]/g, '');
+  if (phone.length < 8 || phone.length > 18) { res.status(400).json({ error: 'Invalid WhatsApp phone number.' }); return; }
+  try { res.json({ messages: await listWhatsAppMessages(phone) }); }
+  catch (error) { console.error('WhatsApp messages failed:', error); res.status(503).json({ error: 'Could not load WhatsApp messages.' }); }
+});
+app.post('/api/admin/whatsapp/messages/:phone', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  if (!isCreatorPilotAdmin(req)) { res.status(403).json({ error: 'Admin access required.' }); return; }
+  const phone = String(req.params['phone'] || '').replace(/[^0-9]/g, '');
+  const parsed = z.object({ message: z.string().trim().min(1).max(3900) }).safeParse(req.body);
+  if (phone.length < 8 || phone.length > 18 || !parsed.success) { res.status(400).json({ error: 'Enter a valid phone number and message.' }); return; }
+  try { await ensureWhatsAppSchema(); const ids = await saveWhatsAppManualReply(phone, parsed.data.message); res.json({ success: true, messageIds: ids }); }
+  catch (error) { console.error('WhatsApp manual reply failed:', error); res.status(502).json({ error: error instanceof Error ? error.message : 'Could not send WhatsApp message.' }); }
+});
 app.get('/api/admin/rwanda-payments', requireAuthenticatedAppUser, async (req: AuthenticatedRequest,res)=>{
   if(!isCreatorPilotAdmin(req)){res.status(403).json({error:'Admin access required.'});return;}
   try{await ensureRwandaBillingSchema();const payments=await dbQuery('SELECT id,email,plan,amount_rwf,status,proof_data_url,created_at FROM creatorpilot_payments ORDER BY created_at DESC LIMIT 100');res.json({payments});}
