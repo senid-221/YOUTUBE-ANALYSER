@@ -93,6 +93,18 @@ export function YouTubeConnectButton() {
     }
   };
 
+  const handleReconnect = async () => {
+    setError(null);
+    setConnecting(true);
+    try {
+      await disconnectYouTube();
+      await handleConnect();
+    } catch (err) {
+      setConnecting(false);
+      setError(err instanceof Error ? err.message : (isEn ? 'Could not refresh YouTube permissions.' : 'Ntibyashobotse kuvugurura uburenganzira bwa YouTube.'));
+    }
+  };
+
   if (youtubeStatus.connected) {
     return (
       <div className="flex flex-wrap items-center gap-3">
@@ -102,12 +114,22 @@ export function YouTubeConnectButton() {
         </span>
         <button
           type="button"
+          onClick={() => void handleReconnect()}
+          disabled={connecting}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-blue-700 bg-blue-950/50 hover:bg-blue-900 disabled:opacity-60 text-xs font-medium text-blue-200 transition-colors whitespace-nowrap"
+        >
+          <Link2 className="w-3.5 h-3.5" />
+          <span>{connecting ? (isEn ? 'Reconnecting...' : 'Irongera guhuza...') : (isEn ? 'Reconnect / Refresh Access' : 'Ongera uhuze / Vugurura uburenganzira')}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => void disconnectYouTube()}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
         >
           <Unplug className="w-3.5 h-3.5 text-slate-400" />
-          <span>{isEn ? 'Disconnect YouTube' : 'Hagarika Guhuza YouTube'}</span>
+          <span>{isEn ? 'Disconnect' : 'Hagarika'}</span>
         </button>
+        {error && <p role="alert" className="w-full text-xs text-amber-300">{error}</p>}
       </div>
     );
   }
