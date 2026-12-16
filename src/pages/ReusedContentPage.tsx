@@ -179,7 +179,7 @@ export default function ReusedContentPage() {
                 {match.evidence?.length > 0 && <ul className="list-disc pl-5 text-xs text-slate-300 space-y-1">{match.evidence.map((item: string, index: number) => <li key={index}>{item}</li>)}</ul>}
                 <p className="text-xs text-slate-400">{isEn ? 'Compared source:' : 'Video yagereranyijwe:'} <a className="text-blue-300 hover:underline" href={match.sourceUrl} target="_blank" rel="noreferrer">{match.sourceTitle}</a></p>
               </article>
-            )) : <p className="text-sm text-emerald-300">{isEn ? 'No close public metadata matches were found in this search.' : 'Nta mashusho asa cyane yabonetse muri ubu bushakashatsi.'}</p>}
+            )) : <p className="text-sm text-emerald-300">{isEn ? 'No strong audiovisual matches were found in this scanned batch.' : 'Nta mashusho cyangwa majwi asa cyane yabonetse muri iyi batch yasuzumwe.'}</p>}
             {discoverResult.analysisErrors?.length > 0 && <p className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3 text-xs leading-5 text-rose-200">{isEn ? `${discoverResult.analysisErrors.length} video(s) could not be analyzed. Some videos may be private, age-restricted, unavailable to Gemini, or over model limits.` : `Videos ${discoverResult.analysisErrors.length} ntizashoboye gusesengurwa. Zimwe zishobora kuba private, age-restricted cyangwa zitagerwaho na Gemini.`}</p>}
             <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{discoverResult.limitations}</p>
           </div>
