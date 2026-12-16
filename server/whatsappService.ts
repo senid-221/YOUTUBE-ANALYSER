@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { dbQuery, dbQueryOne } from './db/client.ts';
 import { streamTextWithFallback } from './aiProvider.ts';
+import { fetchPublicChannelProfile, fetchChannelRecentVideos, discoverSimilarPublicVideos } from './youtubeService.ts';
+import { generateChannelAuditReport } from './geminiService.ts';
 
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v23.0';
 const MAX_REPLY_LENGTH = 3900;
@@ -142,6 +144,32 @@ const CREATORPILOT_WHATSAPP_SKILLS = [
   "Troubleshooting: help customers who cannot sign in, connect YouTube, open a tool, or understand an error. Ask for the exact error text, never passwords or access tokens."
 ].join("\\n");
 
+
+function extractYouTubeChannelInput(message: string) {
+  const match = message.match(/https?:\/\/[^\s]+|@[A-Za-z0-9._-]{2,}|\bUC[A-Za-z0-9_-]{20,}\b/i);
+  return match?.[0]?.replace(/[),.!?]+$/, '') || '';
+}
+async function executeWhatsAppCreatorTask(message: string): Promise<string | null> {
+  const lower = message.toLowerCase();
+  const wantsAudit = /channel|shene|audit|isesengura|sesengur|kundebere|rebera/.test(lower);
+  const wantsReuse = /reused|ibisubirwamo|ibirimo byongeye|content reuse|similar video|duplicate/.test(lower);
+  if (!wantsAudit && !wantsReuse) return null;
+  const input = extractYouTubeChannelInput(message);
+  if (!input) return 'Yego, ndabikora. Mwoherereze link ya channel ya YouTube (urugero: https://www.youtube.com/@YourChannel) cyangwa channel ID itangirana na UC.';
+  const apiKey = process.env['YOUTUBE_API_KEY'];
+  if (!apiKey) return 'YouTube API ntabwo irashyirwaho kuri server. Nyamuneka hamagara admin cyangwa wongere ugerageze nyuma.';
+  try {
+    const channel = await fetchPublicChannelProfile(input, { apiKey });
+    const videos = channel.uploadsPlaylistId ? await fetchChannelRecentVideos(channel.uploadsPlaylistId, { apiKey }, 12) : [];
+    if (wantsReuse) {
+      const candidates = await discoverSimilarPublicVideos(channel, videos, { apiKey });
+      const list = candidates.slice(0, 7).map((v,i)=>`${i+1}. ${v.sourceTitle} ↔ ${v.candidateTitle} (${v.candidateChannelTitle})\\n${v.candidateUrl}`).join('\\n');
+      return [`Public video similarity search — ${channel.title}`,`Subscribers: ${channel.subscriberCount.toLocaleString()} | Views: ${channel.viewCount.toLocaleString()} | Videos: ${channel.videoCount}`,`Nasuzumye ${videos.length} videos ziheruka; nabonye ${candidates.length} possible public matches.`,list||'Nta match yabonetse.', 'Izi ni potential matches zishingiye ku mashakiro rusange; si gihamya ya reused content, copyright cyangwa strike.'].filter(Boolean).join('\\n\\n').slice(0,3700);
+    }
+    const report=await generateChannelAuditReport({channelTitle:channel.title,subscribers:channel.subscriberCount,totalViews:channel.viewCount,videoCount:channel.videoCount,recentVideos:videos.map(v=>({title:v.title,views:v.views,likes:v.likes,comments:v.comments,publishedAt:v.publishedAt}))});
+    return [`Channel audit: ${channel.title}`,`Subscribers: ${channel.subscriberCount.toLocaleString()} | Views: ${channel.viewCount.toLocaleString()} | Videos: ${channel.videoCount}`,`Score: ${report.overallScore}/100`,report.summary,report.sections.slice(0,5).map(s=>`• ${s.title}: ${s.assessment}\\n${s.recommendations.slice(0,2).join('; ')}`).join('\\n\\n'),'Iyi audit ishingiye ku makuru rusange; private Studio analytics, strikes na monetization status ntibigaragara muri YouTube Data API.'].join('\\n\\n').slice(0,3700);
+  } catch(error) { console.error('WhatsApp channel tool failed:',error); return 'Sinabashije kubona channel kuri YouTube. Reba ko link ari yo kandi channel iri public, wongere ugerageze.'; }
+}
 async function generateWhatsAppReply(phone: string, incomingText: string, currentMessageId: string) {
   const history = await dbQuery<{ direction: string; body: string }>(
     `SELECT direction,body FROM whatsapp_messages WHERE phone=$1 AND message_type='text' AND wa_message_id IS DISTINCT FROM $2
@@ -262,6 +290,17 @@ async function processIncomingMessage(message: any, contact: any) {
     } catch (error) {
       console.error('WhatsApp account/subscription gate failed:', error);
       await sendWhatsAppText(phone, 'Sinabashije kugenzura konti cyangwa ifatabuguzi aka kanya. Amakuru yawe arinzwe; ongera ugerageze nyuma gato.');
+      return;
+    }
+  }
+
+  if (text) {
+    const result = await executeWhatsAppCreatorTask(text);
+    if (result) {
+      await markWhatsAppMessageRead(messageId).catch(() => undefined);
+      await dbQuery('UPDATE whatsapp_contacts SET ai_typing=TRUE,updated_at=NOW() WHERE phone=$1', [phone]);
+      try { await sendWhatsAppText(phone, result); }
+      finally { await dbQuery('UPDATE whatsapp_contacts SET ai_typing=FALSE,updated_at=NOW() WHERE phone=$1', [phone]); }
       return;
     }
   }
