@@ -88,6 +88,87 @@ export async function generateChannelAuditReport(payload: {
   }>(systemInstruction, JSON.stringify(payload), schema, onProgress);
 }
 
+
+export type PublicVideoFingerprint = {
+  videoUrl: string;
+  visualSummary: string;
+  audioSummary: string;
+  spokenContent: string;
+  sceneSequence: string[];
+  distinctiveElements: string[];
+  keyMoments: Array<{ timestamp: string; observation: string }>;
+  analysisLimits: string[];
+};
+
+export async function analyzePublicYouTubeVideo(
+  videoUrl: string,
+  language: string,
+): Promise<PublicVideoFingerprint> {
+  const apiKey = process.env['GEMINI_API_KEY'];
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error('GEMINI_API_KEY is required for audio/video originality analysis.');
+  }
+  if (!/^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(videoUrl)) {
+    throw new Error('Only public YouTube video URLs can be analyzed.');
+  }
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      visualSummary: { type: 'STRING' },
+      audioSummary: { type: 'STRING' },
+      spokenContent: { type: 'STRING' },
+      sceneSequence: { type: 'ARRAY', items: { type: 'STRING' } },
+      distinctiveElements: { type: 'ARRAY', items: { type: 'STRING' } },
+      keyMoments: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { timestamp: { type: 'STRING' }, observation: { type: 'STRING' } },
+          required: ['timestamp', 'observation'],
+        },
+      },
+      analysisLimits: { type: 'ARRAY', items: { type: 'STRING' } },
+    },
+    required: ['visualSummary', 'audioSummary', 'spokenContent', 'sceneSequence', 'distinctiveElements', 'keyMoments', 'analysisLimits'],
+  };
+
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/'
+    + encodeURIComponent(MODEL_NAME) + ':generateContent?key=' + encodeURIComponent(apiKey);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(120000),
+    body: JSON.stringify({
+      contents: [{
+        role: 'user',
+        parts: [
+          { fileData: { mimeType: 'video/mp4', fileUri: videoUrl } },
+          { text: 'Analyze this public YouTube video as a media-forensics assistant. Respond in ' + language
+            + '. Inspect both the visible frames and audible soundtrack/speech. Summarize the actual visuals, sequence of scenes, spoken words or narration when intelligible, music/sounds, and distinctive repeated elements. Give timestamps only when you can identify them from the video; never invent timestamps or dialogue. Do not decide copyright ownership or claim a legal violation. If audio or visual inspection is unavailable, say so explicitly in analysisLimits. Return concise, evidence-based JSON.' },
+        ],
+      }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+      },
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({})) as {
+    error?: { message?: string };
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  if (!response.ok) {
+    throw new Error(payload.error?.message || 'Gemini video analysis failed (HTTP ' + response.status + ').');
+  }
+  const raw = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+  if (!raw) throw new Error('Gemini returned no video analysis.');
+  const parsed = JSON.parse(raw) as Omit<PublicVideoFingerprint, 'videoUrl'>;
+  return { videoUrl, ...parsed };
+}
+
 export async function analyzeReusedContentRisk(payload: {
   videoTitle: string;
   description: string;
