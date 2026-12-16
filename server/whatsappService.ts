@@ -232,9 +232,9 @@ async function executeWhatsAppCreatorTask(message: string, phone: string): Promi
 
   const language = /kinyarwanda|mu kinyarwanda|kinya|ikinyarwanda/i.test(lower) || /shene|ibitekerezo|amakuru|isesengura|ndashaka|ndifuza/.test(lower) ? 'Kinyarwanda' : 'English';
   const topic = message
-    .replace(/https?:\\/\\/\\S+/g, ' ')
-    .replace(/\\b(seo|research|ideas?|content plan|video|youtube|please|ndabikore|ndashaka|ndifuza|mpa|nkore|analysis|trends?)\\b/gi, ' ')
-    .replace(/\\s+/g, ' ').trim().slice(0, 180) || 'YouTube channel growth';
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\b(seo|research|ideas?|content plan|video|youtube|please|ndabikore|ndashaka|ndifuza|mpa|nkore|analysis|trends?)\b/gi, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 180) || 'YouTube channel growth';
   if (wantsAnalytics) {
     const accessToken = await getWhatsAppYouTubeAccessToken(phone);
     if (!accessToken) return 'Kugira ngo mbone watch time, CTR na retention byawe, banza uhuze YouTube channel yawe muri CreatorPilot AI > Settings > Connect YouTube. Nyuma wongere umbwire.';
