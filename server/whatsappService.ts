@@ -45,19 +45,27 @@ export async function ensureWhatsAppSchema() {
   await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_messages_phone_created_idx ON whatsapp_messages(phone, created_at DESC)');
   await dbQuery('ALTER TABLE whatsapp_contacts ADD COLUMN IF NOT EXISTS ai_typing BOOLEAN NOT NULL DEFAULT FALSE');
   await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_contacts_last_message_idx ON whatsapp_contacts(last_message_at DESC)');
+  // app_users.id is not guaranteed to use the same PostgreSQL type as the
+  // TEXT user_id columns used by the rest of this application's user-scoped
+  // tables. Avoid an incompatible FK here; ownership is validated by joining
+  // against app_users when a WhatsApp link is used.
   await dbQuery(`CREATE TABLE IF NOT EXISTS whatsapp_link_codes (
     code_hash TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await dbQuery('ALTER TABLE whatsapp_link_codes DROP CONSTRAINT IF EXISTS whatsapp_link_codes_user_id_fkey');
+  await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_link_codes_user_id_idx ON whatsapp_link_codes(user_id)');
   await dbQuery(`CREATE TABLE IF NOT EXISTS whatsapp_account_links (
     phone TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL UNIQUE REFERENCES app_users(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL UNIQUE,
     linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await dbQuery('ALTER TABLE whatsapp_account_links DROP CONSTRAINT IF EXISTS whatsapp_account_links_user_id_fkey');
+  await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_account_links_user_id_idx ON whatsapp_account_links(user_id)');
 }
 
 function config() {
