@@ -58,6 +58,7 @@ export default function App() {
             <Route path="/notifications" element={<RequireWorkspace><NotificationsPage /></RequireWorkspace>} />
             <Route path="/settings" element={<RequireWorkspace><SettingsPage /></RequireWorkspace>} />
             <Route path="/billing" element={<RequireWorkspace><BillingPage /></RequireWorkspace>} />
+            <Route path="/pay/plan/creator" element={<RequireWorkspace><BillingPage /></RequireWorkspace>} />
             <Route path="/admin" element={<RequireWorkspace><RequireAdmin><AdminDashboardPage /></RequireAdmin></RequireWorkspace>} />
             <Route path="/admin/whatsapp" element={<RequireWorkspace><RequireAdmin><WhatsAppInboxPage /></RequireAdmin></RequireWorkspace>} />
             <Route path="/whatsapp-inbox" element={<Navigate to="/admin/whatsapp" replace />} />
