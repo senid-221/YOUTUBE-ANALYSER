@@ -53,11 +53,18 @@ export default function ReusedContentPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channel: channelQuery.trim(), language: toAiLanguageName(aiLanguage) }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Discovery failed.');
+      const contentType = response.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await response.json() : null;
+      if (!response.ok) throw new Error(data?.error || 'Discovery API returned HTTP ' + response.status + '. Check server logs.');
+      if (!data) throw new Error('Discovery API did not return JSON. Check that the Node.js backend is running.');
       setDiscoverResult(data);
     } catch (error) {
-      setDiscoverError(error instanceof Error ? error.message : 'Discovery failed.');
+      const message = error instanceof Error ? error.message : 'Discovery failed.';
+      setDiscoverError(message === 'Failed to fetch'
+        ? (isEn
+          ? 'Cannot reach the CreatorPilot server. Check that the Node.js service is running and that this page is using the correct app URL.'
+          : 'Ntibishobotse kugera kuri server ya CreatorPilot. Reba ko Node.js service iri gukora kandi ko URL ikoreshwa ari yo.')
+        : message);
     } finally {
       setDiscoverLoading(false);
     }
