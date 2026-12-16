@@ -147,7 +147,7 @@ export default function ReusedContentPage() {
       <section className="mb-6 rounded-2xl border border-blue-500/20 bg-[#0E1525] p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-slate-100">{isEn ? 'AI Discover — Channel Reuse Search' : 'AI Discover — Shakisha Reused Content muri Shene'}</h2>
-          <p className="mt-1 text-sm leading-6 text-slate-400">{isEn ? 'Enter a public YouTube channel URL or ID. AI checks a small batch of recent uploads and public candidates using Gemini video/audio understanding plus metadata search.' : 'Shyiramo link ya YouTube channel cyangwa Channel ID. Gemini isuzuma amajwi n’amashusho bya videos nke ziheruka, ikanagereranya n'izindi videos rusange zishakishijwe kuri YouTube.'}</p>
+          <p className="mt-1 text-sm leading-6 text-slate-400">{isEn ? 'Enter a public YouTube channel URL or ID. AI checks a small batch of recent uploads and public candidates using Gemini video/audio understanding plus metadata search.' : 'Shyiramo link ya YouTube channel cyangwa Channel ID. Gemini isuzuma amajwi n’amashusho bya videos nke ziheruka, ikanagereranya n’izindi videos rusange zishakishijwe kuri YouTube.'}</p>
         </div>
         <form onSubmit={handleDiscover} className="flex flex-col sm:flex-row gap-3">
           <input value={channelQuery} onChange={(e) => setChannelQuery(e.target.value)} placeholder={isEn ? 'https://youtube.com/@channel or UC...' : 'https://youtube.com/@channel cyangwa UC...'} className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#070B14] px-3.5 py-3 text-sm text-slate-100 focus:border-blue-500 focus:outline-none" required />
