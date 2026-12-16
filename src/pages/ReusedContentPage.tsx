@@ -26,6 +26,10 @@ export default function ReusedContentPage() {
     high: isEn ? 'High Risk' : 'Ibyago Byinshi',
   };
 
+  const [channelQuery, setChannelQuery] = useState('');
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [discoverResult, setDiscoverResult] = useState<any>(null);
   const [videoTitle, setVideoTitle] = useState('');
   const [description, setDescription] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -35,6 +39,29 @@ export default function ReusedContentPage() {
   const [result, setResult] = useState<ReusedAnalysis | null>(null);
 
   const channelRepetition = detectMetadataRepetition(videos);
+
+
+  const handleDiscover = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!channelQuery.trim()) return;
+    setDiscoverLoading(true);
+    setDiscoverError(null);
+    setDiscoverResult(null);
+    try {
+      const response = await apiFetch('/api/ai/reused-content/discover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel: channelQuery.trim(), language: toAiLanguageName(aiLanguage) }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Discovery failed.');
+      setDiscoverResult(data);
+    } catch (error) {
+      setDiscoverError(error instanceof Error ? error.message : 'Discovery failed.');
+    } finally {
+      setDiscoverLoading(false);
+    }
+  };
 
   const handleAnalyze = async (e: FormEvent) => {
     e.preventDefault();
@@ -108,6 +135,43 @@ export default function ReusedContentPage() {
           ? 'CreatorPilot AI does not access YouTube’s private Content ID database. This analysis helps strengthen originality before monetization reviews.'
           : 'CreatorPilot AI ntigeraho Content ID yihariye ya YouTube. Iri suzuma rigufasha kunoza umwimerere w’amashusho yawe mbere yo gusaba kwinjiza amafaranga (monetization).'}
       </div>
+
+
+      <section className="mb-6 rounded-2xl border border-blue-500/20 bg-[#0E1525] p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-100">{isEn ? 'AI Discover — Channel Reuse Search' : 'AI Discover — Shakisha Reused Content muri Shene'}</h2>
+          <p className="mt-1 text-sm leading-6 text-slate-400">{isEn ? 'Enter a public YouTube channel URL or channel ID. We inspect recent public uploads and search YouTube for similar titles and descriptions.' : 'Shyiramo link ya YouTube channel cyangwa Channel ID. Turagenzura uploads ziheruka, tugashakisha amashusho asa na zo kuri YouTube.'}</p>
+        </div>
+        <form onSubmit={handleDiscover} className="flex flex-col sm:flex-row gap-3">
+          <input value={channelQuery} onChange={(e) => setChannelQuery(e.target.value)} placeholder={isEn ? 'https://youtube.com/@channel or UC...' : 'https://youtube.com/@channel cyangwa UC...'} className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#070B14] px-3.5 py-3 text-sm text-slate-100 focus:border-blue-500 focus:outline-none" required />
+          <button disabled={discoverLoading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60">
+            {discoverLoading ? (isEn ? 'Searching YouTube...' : 'Turimo gushakisha...') : (isEn ? 'Discover matches' : 'Shakisha ibishobora kuba byarasubiwemo')}
+          </button>
+        </form>
+        {discoverLoading && <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-sm text-blue-200" aria-live="polite">{isEn ? 'Reading channel uploads, searching public YouTube results, and reviewing possible matches...' : 'Turimo gusoma amashusho ya channel, gushakisha kuri YouTube no kugenzura ibishobora kuba bihura...'}</div>}
+        {discoverError && <p className="text-sm text-rose-300">{discoverError}</p>}
+        {discoverResult && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-200">
+              <strong>{discoverResult.channel?.title}</strong>
+              <span className="text-slate-400">{isEn ? `Scanned ${discoverResult.scannedVideos} recent uploads` : `Hasuzumwe amashusho ${discoverResult.scannedVideos}`}</span>
+            </div>
+            {discoverResult.matches?.length ? discoverResult.matches.map((match: any) => (
+              <article key={match.candidateVideoId} className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-amber-300">{match.likelihood} metadata match</span>
+                  <a className="text-xs text-blue-300 hover:underline" href={match.candidateUrl} target="_blank" rel="noreferrer">{isEn ? 'Open candidate video' : 'Fungura video yabonetse'}</a>
+                </div>
+                <p className="text-sm font-semibold text-slate-100">{match.candidateTitle}</p>
+                <p className="text-xs text-slate-400">{match.candidateChannelTitle}</p>
+                <p className="text-sm text-slate-300">{match.reason}</p>
+                <p className="text-xs text-slate-400">{isEn ? 'Compared source:' : 'Video yagereranyijwe:'} <a className="text-blue-300 hover:underline" href={match.sourceUrl} target="_blank" rel="noreferrer">{match.sourceTitle}</a></p>
+              </article>
+            )) : <p className="text-sm text-emerald-300">{isEn ? 'No close public metadata matches were found in this search.' : 'Nta mashusho asa cyane yabonetse muri ubu bushakashatsi.'}</p>}
+            <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{discoverResult.limitations}</p>
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form

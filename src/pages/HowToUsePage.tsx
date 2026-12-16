@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, ExternalLink, KeyRound, ShieldCheck, Youtube } from 'lucide-react';
+import { BookOpen, CircleHelp, ExternalLink, ShieldCheck, Youtube } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -23,30 +23,10 @@ export default function HowToUsePage() {
         { title: 'Bika kandi usubire ku byo wakoze', body: 'Raporo, gahunda y’ibikorwa, abo muhanganye, imenyesha n’igenamiterere bibikwa muri workspace yawe. Bigeraho ukoresheje iyi menu.' },
         { title: 'Hindura ururimi', body: 'Koresha buto ya RW / EN iri hejuru. Imigaragarire n’ibisubizo bya AI bishyigikiwe bihinduka hakurikijwe ururimi wahisemo.' },
       ];
-  const setup = isEn
-    ? [
-        ['DATABASE_URL', 'Neon PostgreSQL connection string. Keep it server-side and private.'],
-        ['GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', 'Google Cloud OAuth web-client credentials for sign-in and YouTube consent.'],
-        ['GOOGLE_CALLBACK_URL', 'https://YOUR-DOMAIN/auth/callback'],
-        ['GEMINI_API_KEY', 'Enables real Gemini-powered analysis and writing tools.'],
-        ['YOUTUBE_API_KEY', 'Used for public YouTube Data API lookups; private channel analytics still require user OAuth.'],
-        ['SESSION_SECRET / ENCRYPTION_KEY', 'Protect application sessions and stored OAuth tokens.'],
-        ['APP_URL', 'Your public Hostinger domain, including https://.'],
-      ]
-    : [
-        ['DATABASE_URL', 'Aderesi yo guhuza Neon PostgreSQL. Igomba kuguma kuri server, ntishyirwe muri frontend.'],
-        ['GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', 'Credentials za Google Cloud OAuth Web Application zo kwinjira no guhuza YouTube.'],
-        ['GOOGLE_CALLBACK_URL', 'https://YOUR-DOMAIN/auth/callback'],
-        ['GEMINI_API_KEY', 'Ifungura isesengura n’ibikoresho byo kwandika bikoresha Gemini nyayo.'],
-        ['YOUTUBE_API_KEY', 'Ikoreshwa mu gushaka amakuru rusange ya YouTube; analytics yihariye isaba OAuth y’ukoresha.'],
-        ['SESSION_SECRET / ENCRYPTION_KEY', 'Birinda sessions n’amakuru ya OAuth abitswe.'],
-        ['APP_URL', 'URL ya domain yawe iri kuri Hostinger, itangizwa na https://.'],
-      ];
-
   return (
     <AppShell
       title={isEn ? 'How to Use CreatorPilot' : 'Uko Wakoresha CreatorPilot'}
-      subtitle={isEn ? 'A practical guide to setup, analysis, and every workspace tool.' : 'Amabwiriza yo gutegura konti, gukora isesengura no gukoresha ibikoresho byose.'}
+      subtitle={isEn ? 'A guide to using your creator workspace and its tools.' : 'Uko wakoresha ibikoresho bya CreatorPilot mu gusesengura no kunoza content yawe.'}
     >
       <div className="space-y-6">
         <section className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-4 sm:p-6">
@@ -73,37 +53,10 @@ export default function HowToUsePage() {
           ))}
         </section>
 
-        <section className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-6">
-          <div className="mb-3 flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-blue-300" />
-            <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Hostinger deployment settings' : 'Igenamiterere rya deployment kuri Hostinger'}</h2>
-          </div>
-          <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Framework</p><p className="mt-1 text-slate-400">Vite + Express (Node.js Web App)</p></div>
-            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Node.js</p><p className="mt-1 text-slate-400">22.x or 24.x</p></div>
-            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Build command</p><code className="mt-1 block break-all text-blue-200">bun run build</code></div>
-            <div className="rounded-lg bg-slate-900/70 p-3"><p className="font-semibold text-slate-100">Start / entry file</p><code className="mt-1 block break-all text-blue-200">node server.js</code><code className="mt-1 block break-all text-blue-200">server.js</code></div>
-          </div>
-          <p className="mt-3 text-xs leading-5 text-slate-400">{isEn ? 'Choose Node.js runtime and Bun package manager if Hostinger detects bun.lock. The app listens on the PORT supplied by Hostinger. Use the Hostinger Node.js Web App deployment flow, not a static-only upload.' : 'Hitamo Node.js runtime na Bun package manager niba Hostinger ibonye bun.lock. App yumva PORT itangwa na Hostinger. Koresha uburyo bwa Node.js Web App, ntukore static-only upload.'}</p>
-          <div className="mb-4 mt-6 flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-blue-300" />
-            <h2 className="text-base font-semibold text-slate-100">{isEn ? 'Hostinger setup: environment variables' : 'Igenamiterere: Environment variables za Hostinger'}</h2>
-          </div>
-          <div className="space-y-3">
-            {setup.map(([name, description]) => (
-              <div key={name} className="grid min-w-0 grid-cols-1 gap-1 border-b border-slate-800 pb-3 last:border-0 last:pb-0 sm:grid-cols-[minmax(190px,0.8fr)_minmax(0,1.2fr)] sm:gap-4">
-                <code className="break-all text-xs font-semibold text-blue-200">{name}</code>
-                <p className="text-sm leading-6 text-slate-400">{description}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{isEn ? 'Never paste secrets into chat, frontend code, or GitHub. Set them in Hostinger → Websites → your Node.js app → Environment variables. The callback URL must exactly match the authorized redirect URI in Google Cloud.' : 'Ntushyire secrets muri chat, frontend cyangwa GitHub. Zishyire muri Hostinger → Websites → Node.js app yawe → Environment variables. Callback URL igomba guhura neza na redirect URI yemerewe muri Google Cloud.'}</p>
-        </section>
-
         <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <article className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-5">
             <div className="flex items-center gap-2"><Youtube className="h-5 w-5 text-red-300" /><h2 className="text-sm font-semibold text-slate-100">{isEn ? 'What the APIs can really do' : 'Ibyo APIs zishobora gukora koko'}</h2></div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">{isEn ? 'YouTube Data API provides public channel/video data. YouTube Analytics provides private metrics only after the channel owner grants OAuth consent. Gemini generates analysis from the available evidence.' : 'YouTube Data API itanga amakuru rusange ya channel na video. YouTube Analytics itanga imibare yihariye ari uko nyirayo yemeye OAuth. Gemini ikora isesengura ishingiye ku bimenyetso biboneka.'}</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{isEn ? 'YouTube Data API provides public channel/video data. YouTube Analytics provides private metrics only after the channel owner grants OAuth consent. AI analysis is generated from the available evidence.' : 'YouTube Data API itanga amakuru rusange ya channel na video. YouTube Analytics itanga imibare yihariye ari uko nyirayo yemeye OAuth. Gemini ikora isesengura ishingiye ku bimenyetso biboneka.'}</p>
           </article>
           <article className="rounded-xl border border-slate-800 bg-[#0E1525] p-4 sm:p-5">
             <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-300" /><h2 className="text-sm font-semibold text-slate-100">{isEn ? 'Important limitations' : 'Iby’ingenzi ugomba kumenya'}</h2></div>
