@@ -1460,6 +1460,85 @@ app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, async (req:
   }
 });
 
+
+const commentStudioSchema = z.object({
+  videoUrl: z.string().url().max(500),
+  language: z.string().max(40).optional(),
+  provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
+});
+
+app.post('/api/creator/comments/analyze', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  const parsed = commentStudioSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter a valid public YouTube video URL.' });
+    return;
+  }
+  try {
+    const url = new URL(parsed.data.videoUrl);
+    if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname.toLowerCase())) {
+      res.status(400).json({ error: 'Only YouTube video links are supported.' });
+      return;
+    }
+    const videoId = url.hostname.toLowerCase() === 'youtu.be'
+      ? url.pathname.split('/').filter(Boolean)[0]
+      : url.searchParams.get('v') || url.pathname.match(/\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})/)?.[1];
+    if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      res.status(400).json({ error: 'Could not read a valid YouTube video ID from that link.' });
+      return;
+    }
+    const auth = {
+      accessToken: await getPersistentYouTubeAccessToken(req),
+      apiKey: process.env['YOUTUBE_API_KEY'],
+    };
+    const comments = await fetchPublicVideoComments(videoId, auth, 40);
+    if (!comments.length) {
+      res.status(422).json({ error: 'No public comments were returned. Comments may be disabled, or the YouTube API key may be missing.' });
+      return;
+    }
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const schema = {
+      type: 'object',
+      properties: {
+        sentimentOverview: { type: 'string' },
+        audienceThemes: { type: 'array', items: { type: 'object', properties: {
+          theme: { type: 'string' }, frequency: { type: 'string' }, example: { type: 'string' }
+        }, required: ['theme', 'frequency', 'example'] } },
+        audienceQuestions: { type: 'array', items: { type: 'string' } },
+        replySuggestions: { type: 'array', items: { type: 'object', properties: {
+          comment: { type: 'string' }, reply: { type: 'string' }, tone: { type: 'string' }
+        }, required: ['comment', 'reply', 'tone'] } },
+        nextVideoIdeas: { type: 'array', items: { type: 'string' } }
+      },
+      required: ['sentimentOverview', 'audienceThemes', 'audienceQuestions', 'replySuggestions', 'nextVideoIdeas']
+    };
+    const report = await generateJsonWithFallback<{
+      sentimentOverview: string;
+      audienceThemes: Array<{ theme: string; frequency: string; example: string }>;
+      audienceQuestions: string[];
+      replySuggestions: Array<{ comment: string; reply: string; tone: string }>;
+      nextVideoIdeas: string[];
+    }>(
+      'You are CreatorPilot AI Community Manager. Analyze only the supplied public YouTube comments. Write all text in clear natural ' + language + '. Identify audience sentiment and recurring themes, extract real questions, draft kind and specific creator replies, and suggest video ideas grounded in audience requests. Never invent commenter details or claim this sample represents every viewer. Replies are drafts only; never claim to post them. Return JSON only.',
+      JSON.stringify({ videoId, comments }),
+      schema,
+      undefined,
+      parsed.data.provider,
+    );
+    res.json({
+      videoId,
+      sampledComments: comments.length,
+      commentsAnalyzed: comments.length,
+      report,
+      provider: parsed.data.provider,
+      generatedAt: new Date().toISOString(),
+      notice: 'Analysis uses a relevance-sorted sample of up to 40 public top-level comments. Reply suggestions are drafts and are not posted automatically.',
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Comment analysis failed.';
+    res.status(502).json({ error: message });
+  }
+});
+
 app.get('/api/ai/trends/cached', requireAuthenticatedAppUser, (req, res) => {
   const requestedLang = getRequestAiLanguage(req);
   const matching =
