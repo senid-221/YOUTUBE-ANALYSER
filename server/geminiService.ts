@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { generateJsonWithFallback, streamTextWithFallback, type AiProgress, type AiProviderChoice } from './aiProvider.ts';
 
-const MODEL_NAME = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
+const MODEL_NAME = process.env['GEMINI_MODEL'] || 'gemini-3.8-flash';
 
 export type AiTargetLanguage = 'Kinyarwanda' | 'English';
 
