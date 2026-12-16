@@ -40,6 +40,7 @@ export async function ensureWhatsAppSchema() {
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
   await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_messages_phone_created_idx ON whatsapp_messages(phone, created_at DESC)');
+  await dbQuery('ALTER TABLE whatsapp_contacts ADD COLUMN IF NOT EXISTS ai_typing BOOLEAN NOT NULL DEFAULT FALSE');
   await dbQuery('CREATE INDEX IF NOT EXISTS whatsapp_contacts_last_message_idx ON whatsapp_contacts(last_message_at DESC)');
 }
 
@@ -179,6 +180,7 @@ async function processIncomingMessage(message: any, contact: any) {
     console.warn('WhatsApp read/typing indicator unavailable:', error instanceof Error ? error.message : error);
   }
 
+  await dbQuery('UPDATE whatsapp_contacts SET ai_typing=TRUE,updated_at=NOW() WHERE phone=$1', [phone]);
   let reply = '';
   if (text) {
     try {
@@ -203,6 +205,7 @@ async function processIncomingMessage(message: any, contact: any) {
       );
     }
   }
+  await dbQuery('UPDATE whatsapp_contacts SET ai_typing=FALSE,updated_at=NOW() WHERE phone=$1', [phone]);
 }
 
 export async function processWhatsAppWebhook(payload: any) {
@@ -241,7 +244,7 @@ export function verifyWhatsAppSignature(rawBody: Buffer, signature: string, appS
 export async function listWhatsAppConversations() {
   await ensureWhatsAppSchema();
   return dbQuery(
-    `SELECT c.phone,c.profile_name,c.last_message_at,c.last_message_preview,c.unread_count,
+    `SELECT c.phone,c.profile_name,c.last_message_at,c.last_message_preview,c.unread_count,c.ai_typing,
        (SELECT m.status FROM whatsapp_messages m WHERE m.phone=c.phone ORDER BY m.created_at DESC LIMIT 1) AS last_status
      FROM whatsapp_contacts c ORDER BY c.last_message_at DESC LIMIT 100`,
   );
