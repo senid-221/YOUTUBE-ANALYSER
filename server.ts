@@ -1071,10 +1071,9 @@ app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (
     res.status(400).json({ error: 'Provide a YouTube channel ID or channel URL.' });
     return;
   }
-  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
-  const apiKey = process.env['YOUTUBE_API_KEY'];
   try {
+    const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
+    const apiKey = process.env['YOUTUBE_API_KEY'];
     const channel = await fetchPublicChannelProfile(parsed.data.channel, { accessToken, apiKey });
     const videos = channel.uploadsPlaylistId
       ? await fetchChannelRecentVideos(channel.uploadsPlaylistId, { accessToken, apiKey }, 12)
@@ -1113,8 +1112,10 @@ app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (
       limitations: 'Discovery uses public YouTube search results and title/description comparison. It cannot inspect YouTube Content ID, prove matching footage/audio, or produce reliable reused-segment timestamps. Verify each candidate manually.',
     });
   } catch (err) {
+    console.error('[reused-content/discover] failed:', err);
     const message = err instanceof Error ? err.message : 'Reused-content discovery failed.';
-    res.status(message.includes('not configured') ? 400 : 500).json({ error: message });
+    const status = /not configured|valid YouTube channel|channel matched/i.test(message) ? 400 : 502;
+    if (!res.headersSent) res.status(status).json({ error: message });
   }
 });
 
