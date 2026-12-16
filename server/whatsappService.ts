@@ -399,7 +399,7 @@ async function wasAskedLoginConfirmation(phone: string) {
 async function getWhatsAppAccountAccess(phone: string) {
   await ensureWhatsAppSchema();
   const account = await dbQueryOne<{ user_id: string }>(`SELECT u.id AS user_id FROM whatsapp_account_links l
-    JOIN app_users u ON u.id=l.user_id WHERE l.phone=$1 LIMIT 1`, [phone]);
+    JOIN app_users u ON u.id::text=l.user_id WHERE l.phone=$1 LIMIT 1`, [phone]);
   if (!account) return { linked: false as const, paid: false as const };
   // Use the same Stripe subscription authority as the web app. Never create
   // a parallel subscription table that can drift from verified billing state.
