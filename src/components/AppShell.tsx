@@ -270,9 +270,7 @@ export function AppShell({
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
                             <Icon
-                              className={`w-4 h-4 shrink-0 ${
-                                active ? 'text-blue-400' : 'text-slate-400'
-                              }`}
+                              className="w-5 h-5 shrink-0 text-white"
                             />
                             <span className="truncate">{isEn ? item.labelEn : item.labelRw}</span>
                           </span>
@@ -301,7 +299,7 @@ export function AppShell({
           onClick={handleSignOut}
           className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-slate-100 hover:bg-slate-800/60 transition-colors"
         >
-          <LogOut className="w-4 h-4 text-slate-400" />
+          <LogOut className="w-5 h-5 text-white" />
           <span>{isEn ? 'Sign Out' : 'Sohoka'}</span>
         </button>
       </div>
