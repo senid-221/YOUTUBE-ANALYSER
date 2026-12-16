@@ -32,7 +32,8 @@ export default function ChannelAnalyzerPage() {
   const [loadingLookup, setLoadingLookup] = useState(false);
   const [runningAudit, setRunningAudit] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [latestAudit, setLatestAudit] = useState<GeneratedAudit | null>(null);\n  const [aiProgress, setAiProgress] = useState<Array<{ stage: string; message: string; provider?: string }>>([]);
+  const [latestAudit, setLatestAudit] = useState<GeneratedAudit | null>(null);
+  const [aiProgress, setAiProgress] = useState<Array<{ stage: string; message: string; provider?: string }>>([]);
 
   useEffect(() => {
     if (activeChannel && !channelQuery) {
@@ -124,10 +125,10 @@ export default function ChannelAnalyzerPage() {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\\n\\n');
+        const events = buffer.split('\n\n');
         buffer = events.pop() || '';
         for (const eventText of events) {
-          const line = eventText.split('\\n').find((part) => part.startsWith('data: '));
+          const line = eventText.split('\n').find((part) => part.startsWith('data: '));
           if (!line) continue;
           const event = JSON.parse(line.slice(6)) as {
             type: string; stage?: string; message?: string; provider?: string;
