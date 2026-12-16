@@ -147,7 +147,7 @@ export default function ReusedContentPage() {
       <section className="mb-6 rounded-2xl border border-blue-500/20 bg-[#0E1525] p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-slate-100">{isEn ? 'AI Discover — Channel Reuse Search' : 'AI Discover — Shakisha Reused Content muri Shene'}</h2>
-          <p className="mt-1 text-sm leading-6 text-slate-400">{isEn ? 'Enter a public YouTube channel URL or channel ID. We inspect recent public uploads and search YouTube for similar titles and descriptions.' : 'Shyiramo link ya YouTube channel cyangwa Channel ID. Turagenzura uploads ziheruka, tugashakisha amashusho asa na zo kuri YouTube.'}</p>
+          <p className="mt-1 text-sm leading-6 text-slate-400">{isEn ? 'Enter a public YouTube channel URL or ID. AI checks a small batch of recent uploads and public candidates using Gemini video/audio understanding plus metadata search.' : 'Shyiramo link ya YouTube channel cyangwa Channel ID. Gemini isuzuma amajwi n'amashusho bya videos nke ziheruka, ikanagereranya n'izindi videos rusange zishakishijwe kuri YouTube.'}</p>
         </div>
         <form onSubmit={handleDiscover} className="flex flex-col sm:flex-row gap-3">
           <input value={channelQuery} onChange={(e) => setChannelQuery(e.target.value)} placeholder={isEn ? 'https://youtube.com/@channel or UC...' : 'https://youtube.com/@channel cyangwa UC...'} className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#070B14] px-3.5 py-3 text-sm text-slate-100 focus:border-blue-500 focus:outline-none" required />
@@ -155,26 +155,32 @@ export default function ReusedContentPage() {
             {discoverLoading ? (isEn ? 'Searching YouTube...' : 'Turimo gushakisha...') : (isEn ? 'Discover matches' : 'Shakisha ibishobora kuba byarasubiwemo')}
           </button>
         </form>
-        {discoverLoading && <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-sm text-blue-200" aria-live="polite">{isEn ? 'Reading channel uploads, searching public YouTube results, and reviewing possible matches...' : 'Turimo gusoma amashusho ya channel, gushakisha kuri YouTube no kugenzura ibishobora kuba bihura...'}</div>}
+        {discoverLoading && <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-sm text-blue-200" aria-live="polite">{isEn ? 'Reading recent uploads, analyzing accessible video visuals and audio with Gemini, then comparing likely public matches...' : 'Turimo gusoma uploads ziheruka, gusesengura amashusho n'amajwi na Gemini, no kugereranya videos zishobora kuba zihura...'}</div>}
         {discoverError && <p className="text-sm text-rose-300">{discoverError}</p>}
         {discoverResult && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-200">
               <strong>{discoverResult.channel?.title}</strong>
-              <span className="text-slate-400">{isEn ? `Scanned ${discoverResult.scannedVideos} recent uploads` : `Hasuzumwe amashusho ${discoverResult.scannedVideos}`}</span>
+              <span className="text-slate-400">{isEn ? `Scanned ${discoverResult.scannedVideos} uploads · audio/video analyzed: ${discoverResult.analyzedVideos ?? 0} · candidates compared: ${discoverResult.candidateVideosCompared ?? 0}` : `Uploads ${discoverResult.scannedVideos} · audio/video byasuzumwe: ${discoverResult.analyzedVideos ?? 0} · candidates: ${discoverResult.candidateVideosCompared ?? 0}`}</span>
             </div>
             {discoverResult.matches?.length ? discoverResult.matches.map((match: any) => (
               <article key={match.candidateVideoId} className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-amber-300">{match.likelihood} metadata match</span>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-amber-300">{match.likelihood} audiovisual match · {match.similarityScore}/100</span>
                   <a className="text-xs text-blue-300 hover:underline" href={match.candidateUrl} target="_blank" rel="noreferrer">{isEn ? 'Open candidate video' : 'Fungura video yabonetse'}</a>
                 </div>
                 <p className="text-sm font-semibold text-slate-100">{match.candidateTitle}</p>
                 <p className="text-xs text-slate-400">{match.candidateChannelTitle}</p>
                 <p className="text-sm text-slate-300">{match.reason}</p>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-slate-200">{isEn ? 'Visual' : 'Amashusho'}: {match.visualSimilarity}</span>
+                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-slate-200">{isEn ? 'Audio' : 'Amajwi'}: {match.audioSimilarity}</span>
+                </div>
+                {match.evidence?.length > 0 && <ul className="list-disc pl-5 text-xs text-slate-300 space-y-1">{match.evidence.map((item: string, index: number) => <li key={index}>{item}</li>)}</ul>}
                 <p className="text-xs text-slate-400">{isEn ? 'Compared source:' : 'Video yagereranyijwe:'} <a className="text-blue-300 hover:underline" href={match.sourceUrl} target="_blank" rel="noreferrer">{match.sourceTitle}</a></p>
               </article>
             )) : <p className="text-sm text-emerald-300">{isEn ? 'No close public metadata matches were found in this search.' : 'Nta mashusho asa cyane yabonetse muri ubu bushakashatsi.'}</p>}
+            {discoverResult.analysisErrors?.length > 0 && <p className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3 text-xs leading-5 text-rose-200">{isEn ? `${discoverResult.analysisErrors.length} video(s) could not be analyzed. Some videos may be private, age-restricted, unavailable to Gemini, or over model limits.` : `Videos ${discoverResult.analysisErrors.length} ntizashoboye gusesengurwa. Zimwe zishobora kuba private, age-restricted cyangwa zitagerwaho na Gemini.`}</p>}
             <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{discoverResult.limitations}</p>
           </div>
         )}
