@@ -26,7 +26,8 @@ export default function ReusedContentPage() {
     high: isEn ? 'High Risk' : 'Ibyago Byinshi',
   };
 
-  const [channelQuery, setChannelQuery] = useState('');\n  const [discoverLoading, setDiscoverLoading] = useState(false);\n  const [discoverError, setDiscoverError] = useState<string | null>(null);\n  const [discoverResult, setDiscoverResult] = useState<any>(null);\n  const [videoTitle, setVideoTitle] = useState('');
+  const [channelQuery, setChannelQuery] = useState('');
+  const [discoverLoading, setDiscoverLoading] = useState(false);\n  const [discoverError, setDiscoverError] = useState<string | null>(null);\n  const [discoverResult, setDiscoverResult] = useState<any>(null);\n  const [videoTitle, setVideoTitle] = useState('');
   const [description, setDescription] = useState('');
   const [transcript, setTranscript] = useState('');
   const [productionNotes, setProductionNotes] = useState('');
