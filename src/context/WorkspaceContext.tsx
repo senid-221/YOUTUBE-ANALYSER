@@ -316,19 +316,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               const rest = prev.filter((c) => c.youtubeChannelId !== liveChannel.youtubeChannelId);
               return [liveChannel, ...rest];
             });
-            setActiveChannelIdState((current) => {
-              const stillSaved = channels.some((channel) => channel.id === current);
-              const next = stillSaved ? current : liveChannel.id;
-              if (user?.uid) { try { window.localStorage.setItem(`cp_active_channel:${user.uid}`, next); } catch { /* storage optional */ } }
-              return next;
-            });
           }
         }
       }
     } catch {
       // Keep current status on transient error
     }
-  }, [user, channels]);
+  }, [user]);
 
   const disconnectYouTube = useCallback(async () => {
     await apiFetch('/api/oauth/youtube/disconnect', { method: 'POST' });
@@ -674,12 +668,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         channels,
         activeChannel,
         setActiveChannelId: selectActiveChannel,
-    removeChannel,
         videos,
         setVideos,
         dailyPerformance,
         saveConnectedChannel,
-    removeChannel,
+        removeChannel,
         audits,
         addAudit,
         originalityReports,
