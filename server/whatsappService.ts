@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { dbQuery, dbQueryOne } from './db/client.ts';
 import { streamTextWithFallback } from './aiProvider.ts';
-import { fetchPublicChannelProfile, fetchChannelRecentVideos, discoverSimilarPublicVideos, fetchYouTubeAnalyticsReport } from './youtubeService.ts';
-import { generateChannelAuditReport } from './geminiService.ts';
+import { fetchPublicChannelProfile, fetchChannelRecentVideos, discoverSimilarPublicVideos, fetchYouTubeAnalyticsReport, searchPublicYouTubeVideos } from './youtubeService.ts';
+import { generateChannelAuditReport, generateSeoBundle, generateContentPlanIdeas, runResearchSkillWithGemini } from './geminiService.ts';
 import { getUserSubscriptionStatus } from './stripeService.ts';
 
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v23.0';
@@ -225,7 +225,16 @@ async function executeWhatsAppCreatorTask(message: string, phone: string): Promi
   const wantsAnalytics = /analytics|watch time|impressions|click.?through|\bctr\b|retention|traffic source|subscribers gained/i.test(lower) || /amasaha yo kurebwa|igihe cyo kurebwa|isesengura ryimibare/i.test(lower);
   const wantsAudit = /channel|shene|audit|isesengura|sesengur|kundebere|rebera/.test(lower);
   const wantsReuse = /reused|ibisubirwamo|ibirimo byongeye|content reuse|similar video|duplicate/.test(lower);
-  if (!wantsAudit && !wantsReuse && !wantsAnalytics) return null;
+  const wantsSeo = /seo|title|titles|description|tags|keywords|optimize video|optimise video|amagambo shingiro|umutwe wa video/i.test(lower) || /andika.*(title|description)|seo/i.test(lower);
+  const wantsIdeas = /video ideas|content ideas|content plan|calendar|ibitekerezo|ingengabihe|gahunda y'ibirimo|gahunda y'ibikorwa/i.test(lower);
+  const wantsResearch = /research|trending|trends|competitor|competition|isoko|abahanganye|ibigenda byamamara/i.test(lower);
+  if (!wantsAudit && !wantsReuse && !wantsAnalytics && !wantsSeo && !wantsIdeas && !wantsResearch) return null;
+
+  const language = /kinyarwanda|mu kinyarwanda|kinya|ikinyarwanda/i.test(lower) || /shene|ibitekerezo|amakuru|isesengura|ndashaka|ndifuza/.test(lower) ? 'Kinyarwanda' : 'English';
+  const topic = message
+    .replace(/https?:\\/\\/\\S+/g, ' ')
+    .replace(/\\b(seo|research|ideas?|content plan|video|youtube|please|ndabikore|ndashaka|ndifuza|mpa|nkore|analysis|trends?)\\b/gi, ' ')
+    .replace(/\\s+/g, ' ').trim().slice(0, 180) || 'YouTube channel growth';
   if (wantsAnalytics) {
     const accessToken = await getWhatsAppYouTubeAccessToken(phone);
     if (!accessToken) return 'Kugira ngo mbone watch time, CTR na retention byawe, banza uhuze YouTube channel yawe muri CreatorPilot AI > Settings > Connect YouTube. Nyuma wongere umbwire.';
@@ -247,6 +256,71 @@ async function executeWhatsAppCreatorTask(message: string, phone: string): Promi
     } catch (error) {
       console.error('WhatsApp private analytics failed:', error);
       return 'Sinashoboye kubona YouTube Analytics. Reba ko wahuje channel yawe kandi wemeye YouTube Analytics read-only permission muri CreatorPilot AI.';
+    }
+  }
+  if (wantsSeo) {
+    try {
+      const seo = await generateSeoBundle({
+        topic, scriptOrNotes: message.slice(0, 5000), category: 'General',
+        targetAudience: 'YouTube audience', language, targetCountry: 'Rwanda',
+        primaryKeyword: topic.split(' ').slice(0, 5).join(' '), format: 'long_form',
+      });
+      return [
+        'CreatorPilot AI — YouTube SEO',
+        'Titles (hitamo imwe):',
+        ...seo.titles.slice(0, 10).map((v, i) => `${i + 1}. ${v}`),
+        'Description:', seo.description,
+        'Tags:', seo.tags.slice(0, 15).join(', '),
+        'Hashtags:', seo.hashtags.join(' '),
+        'Ibitekerezo 5 bikurikira:', seo.videoIdeas.slice(0, 5).map((v, i) => `${i + 1}. ${v}`).join('\\n'),
+      ].join('\\n\\n').slice(0, 3900);
+    } catch (error) {
+      console.error('WhatsApp SEO generation failed:', error);
+      return 'SEO ntibyashobotse kuyikora aka kanya. Ongera ugerageze cyangwa usobanure topic ya video yawe.';
+    }
+  }
+  if (wantsIdeas) {
+    try {
+      const plan = await generateContentPlanIdeas({
+        niche: topic, goal: 'Grow audience with useful, original YouTube videos',
+        cadencePerWeek: 3, country: 'Rwanda', language,
+      });
+      return ['CreatorPilot AI — Content Ideas', plan.strategyNote,
+        ...plan.items.slice(0, 6).map((item, i) => `${i + 1}. ${item.title} [${item.format}]\\nTopic: ${item.topic}\\nKeyword: ${item.primaryKeyword}\\nPlan: ${item.notes}`),
+      ].join('\\n\\n').slice(0, 3900);
+    } catch (error) {
+      console.error('WhatsApp content ideas failed:', error);
+      return 'Sinabashije gutegura ibitekerezo aka kanya. Ongera ugerageze.';
+    }
+  }
+  if (wantsResearch) {
+    const apiKey = process.env['YOUTUBE_API_KEY'];
+    if (!apiKey) return 'YouTube API ntabwo irashyirwaho kuri server. Nyamuneka hamagara admin.';
+    try {
+      const found = await searchPublicYouTubeVideos(topic, { apiKey }, 10);
+      if (!found.length) return 'Nta videos rusange mbonye kuri iyo topic. Gerageza gutanga topic isobanutse kurushaho.';
+      const report = await runResearchSkillWithGemini({
+        skillName: 'YouTube Topic and Competitor Research',
+        workflow: 'Analyze the supplied public videos for recurring topics, packaging patterns, audience interest signals from public views/comments, gaps and differentiated video opportunities. Do not infer private analytics.',
+        topic, language,
+        sourceData: found.map(v => ({
+          title: v.title, description: v.description.slice(0, 700),
+          channel: v.id, publishedAt: v.publishedAt, views: v.views,
+          likes: v.likes, comments: v.comments, url: `https://www.youtube.com/watch?v=${v.id}`,
+        })),
+      });
+      return [
+        'CreatorPilot AI — YouTube Research',
+        report.title, report.executiveSummary,
+        'Findings:', ...report.findings.slice(0, 4).map(x => `• ${x.heading}: ${x.detail} [${x.confidence}]`),
+        'Opportunities:', ...report.opportunities.slice(0, 4).map(x => `• ${x}`),
+        'Action plan:', ...report.actionPlan.slice(0, 4).map(x => `• ${x.priority}: ${x.action} — ${x.reason}`),
+        'Limitations:', ...report.limitations.slice(0, 2).map(x => `• ${x}`),
+        'Research is based on publicly available YouTube search results, not private Studio data.',
+      ].join('\\n\\n').slice(0, 3900);
+    } catch (error) {
+      console.error('WhatsApp research failed:', error);
+      return 'YouTube research ntiyabashije kurangira aka kanya. Ongera ugerageze nyuma.';
     }
   }
   const input = extractYouTubeChannelInput(message);
