@@ -255,7 +255,7 @@ const apiLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.path === '/whatsapp/link-code',
+  skip: (req) => req.path === '/whatsapp/link-code' || req.path === '/oauth/youtube/url',
   message: { error: 'Rate limit exceeded. Please wait a moment and try again.' },
 });
 app.use('/api/', apiLimiter);
