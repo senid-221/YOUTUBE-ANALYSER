@@ -21,6 +21,7 @@ export interface ChannelRecord {
   youtubeChannelId: string;
   title: string;
   handle: string;
+  thumbnailUrl?: string;
   subscriberCount: number;
   viewCount: number;
   videoCount: number;
