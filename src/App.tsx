@@ -23,6 +23,7 @@ import SettingsPage from './pages/SettingsPage';
 import BillingPage from './pages/BillingPage';
 import HowToUsePage from './pages/HowToUsePage';
 import CommunityStudioPage from './pages/CommunityStudioPage';
+import CreatorWorkspacePage from './pages/CreatorWorkspacePage';
 
 export default function App() {
   return (
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="/content-planner" element={<RequireWorkspace><ContentPlannerPage /></RequireWorkspace>} />
             <Route path="/ai-assistant" element={<RequireWorkspace><AiAssistantPage /></RequireWorkspace>} />
             <Route path="/community-studio" element={<RequireWorkspace><CommunityStudioPage /></RequireWorkspace>} />
+            <Route path="/creator-workspace" element={<RequireWorkspace><CreatorWorkspacePage /></RequireWorkspace>} />
             <Route path="/reports" element={<RequireWorkspace><ReportsPage /></RequireWorkspace>} />
             <Route path="/notifications" element={<RequireWorkspace><NotificationsPage /></RequireWorkspace>} />
             <Route path="/settings" element={<RequireWorkspace><SettingsPage /></RequireWorkspace>} />
