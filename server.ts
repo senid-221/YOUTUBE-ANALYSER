@@ -1461,6 +1461,79 @@ app.post('/api/ai/research-skills/run', requireAuthenticatedAppUser, async (req:
 });
 
 
+
+const creatorWorkspaceAiSchema = z.object({
+  action: z.enum(['idea', 'script', 'seo', 'thumbnail']),
+  title: z.string().max(300).default(''),
+  idea: z.string().max(12000).default(''),
+  format: z.enum(['long_form', 'shorts', 'live']).default('long_form'),
+  script: z.string().max(30000).default(''),
+  seoTitle: z.string().max(500).default(''),
+  description: z.string().max(12000).default(''),
+  tags: z.string().max(3000).default(''),
+  thumbnailBrief: z.string().max(8000).default(''),
+  language: z.string().max(40).optional(),
+  provider: z.enum(['auto', 'openai', 'gemini']).default('auto'),
+});
+
+app.post('/api/creator/workspace/generate', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
+  const parsed = creatorWorkspaceAiSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Check the video project details and try again.' });
+    return;
+  }
+  try {
+    const input = parsed.data;
+    const language = getRequestAiLanguage(req, input.language);
+    const schemas: Record<typeof input.action, Record<string, unknown>> = {
+      idea: {
+        type: 'object', properties: {
+          title: { type: 'string' }, idea: { type: 'string' }, hook: { type: 'string' },
+          outline: { type: 'array', items: { type: 'string' } }, audience: { type: 'string' },
+        }, required: ['title', 'idea', 'hook', 'outline', 'audience'],
+      },
+      script: {
+        type: 'object', properties: {
+          script: { type: 'string' }, suggestedTitle: { type: 'string' },
+        }, required: ['script', 'suggestedTitle'],
+      },
+      seo: {
+        type: 'object', properties: {
+          seoTitle: { type: 'string' }, description: { type: 'string' },
+          tags: { type: 'array', items: { type: 'string' } },
+        }, required: ['seoTitle', 'description', 'tags'],
+      },
+      thumbnail: {
+        type: 'object', properties: {
+          thumbnailBrief: { type: 'string' }, textOverlay: { type: 'string' },
+          composition: { type: 'string' }, visualPrompt: { type: 'string' },
+        }, required: ['thumbnailBrief', 'textOverlay', 'composition', 'visualPrompt'],
+      },
+    };
+    const instructions: Record<typeof input.action, string> = {
+      idea: 'Develop one strong, original YouTube video concept. Include a compelling hook, practical outline and target audience. Avoid guaranteed view or revenue claims.',
+      script: 'Write a complete, original and speakable YouTube script with hook, intro, clear sections, transitions, examples and natural CTA. Match the requested video format and avoid fabricated facts.',
+      seo: 'Create an honest searchable title, useful natural description and relevant tags. Do not keyword-stuff or promise outcomes the video does not deliver.',
+      thumbnail: 'Create a clear actionable thumbnail design brief with focal subject, emotion, composition, contrast, short overlay text and an image-generation prompt. Do not claim CTR predictions.',
+    };
+    const result = await generateJsonWithFallback<Record<string, unknown>>(
+      'You are CreatorPilot AI, an expert YouTube production partner. Respond entirely in ' + language + '. ' + instructions[input.action] + ' Return valid JSON only.',
+      JSON.stringify({
+        action: input.action, title: input.title, initialIdea: input.idea,
+        format: input.format, existingScript: input.script,
+        existingSeo: { title: input.seoTitle, description: input.description, tags: input.tags },
+        existingThumbnail: input.thumbnailBrief,
+      }),
+      schemas[input.action],
+      undefined,
+      input.provider,
+    );
+    res.json({ action: input.action, result, generatedAt: new Date().toISOString() });
+  } catch (error) {
+    res.status(502).json({ error: error instanceof Error ? error.message : 'AI generation failed.' });
+  }
+});
+
 const commentStudioSchema = z.object({
   videoUrl: z.string().url().max(500),
   language: z.string().max(40).optional(),
