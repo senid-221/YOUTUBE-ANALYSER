@@ -124,6 +124,12 @@ const NAV_GROUPS: NavGroup[] = [
     labelEn: 'Account & Billing',
     items: [
       {
+        to: '/whatsapp-inbox',
+        labelRw: 'WhatsApp Business',
+        labelEn: 'WhatsApp Business',
+        icon: MessageCircle,
+      },
+      {
         to: '/billing',
         labelRw: 'Kwishyura & Ifatabuguzi',
         labelEn: 'Billing & Plan',
