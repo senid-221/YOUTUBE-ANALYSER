@@ -46,7 +46,7 @@ import {
 } from './server/stripeService.ts';
 import {
   fetchAuthorizedChannels,
-  fetchChannelRecentVideos,
+  fetchChannelRecentVideos,\n  discoverSimilarPublicVideos,
   fetchMostPopularYouTubeVideos,
   fetchPublicChannelProfile,
   fetchYouTubeAnalyticsReport,
@@ -63,7 +63,7 @@ import {
   resolveTargetLanguage,
   streamCreatorAssistant,
 } from './server/geminiService.ts';
-import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';
+import { analyzeUploadWindows, detectMetadataRepetition } from './src/utils/analyticsLogic.ts';\nimport { generateJsonWithFallback } from './server/aiProvider.ts';
 
 dotenv.config();
 
@@ -980,6 +980,64 @@ const reusedSchema = z.object({
   existingTitles: z.array(z.string().max(200)).max(20).default([]),
   productionNotes: z.string().max(4000).default(''),
   language: z.string().max(40).optional(),
+});
+
+
+const reusedDiscoverSchema = z.object({
+  channel: z.string().min(1).max(300),
+  language: z.string().max(40).optional(),
+});
+app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (req, res) => {
+  const parsed = reusedDiscoverSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide a YouTube channel ID or channel URL.' });
+    return;
+  }
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const accessToken = await getValidYouTubeAccessToken(sid);
+  const apiKey = process.env['YOUTUBE_API_KEY'];
+  try {
+    const channel = await fetchPublicChannelProfile(parsed.data.channel, { accessToken, apiKey });
+    const videos = channel.uploadsPlaylistId
+      ? await fetchChannelRecentVideos(channel.uploadsPlaylistId, { accessToken, apiKey }, 12)
+      : [];
+    if (!videos.length) {
+      res.json({ channel, scannedVideos: 0, matches: [], message: 'No public uploads were available to inspect.' });
+      return;
+    }
+    const candidates = await discoverSimilarPublicVideos(channel, videos, { accessToken, apiKey });
+    const language = getRequestAiLanguage(req, parsed.data.language);
+    const schema = {
+      type: 'object',
+      properties: {
+        findings: { type: 'array', items: { type: 'object', properties: {
+          candidateVideoId: { type: 'string' },
+          likelihood: { type: 'string', enum: ['low', 'possible', 'strong'] },
+          reason: { type: 'string' },
+          evidence: { type: 'array', items: { type: 'string' } },
+        }, required: ['candidateVideoId', 'likelihood', 'reason', 'evidence'] } },
+      }, required: ['findings'],
+    };
+    const assessment = await generateJsonWithFallback<{ findings: Array<{ candidateVideoId: string; likelihood: 'low'|'possible'|'strong'; reason: string; evidence: string[] }> }>(
+      `You are a cautious YouTube originality research assistant. Respond in ${language}. Compare public titles and descriptions only. Do not claim that footage or audio is identical, do not infer copyright infringement, and do not invent timestamps. Mark matches as low unless there is concrete metadata evidence of a close match. Return only candidateVideoId values supplied in the input.`,
+      JSON.stringify({ channel: channel.title, sourceVideos: videos.map(v => ({id:v.id,title:v.title,description:v.description.slice(0,700)})), candidates }),
+      schema,
+    );
+    const candidateMap = new Map(candidates.map(item => [item.candidateVideoId, item]));
+    const matches = assessment.findings.flatMap(finding => {
+      const item = candidateMap.get(finding.candidateVideoId);
+      return item ? [{ ...item, likelihood: finding.likelihood, reason: finding.reason, evidence: finding.evidence }] : [];
+    });
+    res.json({
+      channel: { id: channel.youtubeChannelId, title: channel.title, url: `https://www.youtube.com/channel/${channel.youtubeChannelId}` },
+      scannedVideos: videos.length,
+      matches,
+      limitations: 'Discovery uses public YouTube search results and title/description comparison. It cannot inspect YouTube Content ID, prove matching footage/audio, or produce reliable reused-segment timestamps. Verify each candidate manually.',
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Reused-content discovery failed.';
+    res.status(message.includes('not configured') ? 400 : 500).json({ error: message });
+  }
 });
 
 app.post('/api/ai/reused-content', requireAuthenticatedAppUser, async (req, res) => {
