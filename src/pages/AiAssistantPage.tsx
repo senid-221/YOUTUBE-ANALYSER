@@ -63,6 +63,7 @@ export default function AiAssistantPage() {
   const [researchTarget, setResearchTarget] = useState(activeChannel?.handle || activeChannel?.id || '');
   const [researchTranscript, setResearchTranscript] = useState('');
   const [runningResearch, setRunningResearch] = useState(false);
+  const [aiProvider, setAiProvider] = useState<'auto' | 'openai' | 'gemini'>('auto');
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +117,7 @@ export default function AiAssistantPage() {
           history: historyPayload,
           channelContext,
           language: toAiLanguageName(aiLanguage),
+          provider: aiProvider,
         }),
       });
 
@@ -186,6 +188,7 @@ export default function AiAssistantPage() {
       const payload: Record<string, string> = {
         skillId: skill.id,
         language: toAiLanguageName(aiLanguage),
+        provider: aiProvider,
       };
       if (skill.requires === 'channel' || (skill.requires === 'channel_or_topic' && looksLikeChannel)) payload.channel = target;
       else if (skill.requires === 'video') payload.videoUrl = target;
@@ -225,7 +228,7 @@ export default function AiAssistantPage() {
         isEn ? 'LIMITATIONS' : 'IMIPAKA Y’UBUSHAKASHATSI',
         ...report.limitations.map((item) => `• ${item}`),
         '',
-        isEn ? `Sources: YouTube Data API · ${data.source?.videoCount || 0} videos · ${data.source?.commentCount || 0} comments · Gemini` : `Aho amakuru yavuye: YouTube Data API · videos ${data.source?.videoCount || 0} · comments ${data.source?.commentCount || 0} · Gemini`,
+        isEn ? `Sources: YouTube Data API · ${data.source?.videoCount || 0} videos · ${data.source?.commentCount || 0} comments · ${aiProvider === 'auto' ? 'OpenAI/Gemini automatic' : aiProvider}` : `Aho amakuru yavuye: YouTube Data API · videos ${data.source?.videoCount || 0} · comments ${data.source?.commentCount || 0} · ${aiProvider === 'auto' ? 'OpenAI/Gemini automatic' : aiProvider}`,
       ];
       setMessages((prev) => [...prev, {
         id: `research_${Date.now()}`,
@@ -263,6 +266,12 @@ export default function AiAssistantPage() {
               <span>{isEn ? 'YouTube Research Skills' : 'Ubushakashatsi bwa YouTube'}</span>
             </div>
             <p className="text-xs text-slate-400">{isEn ? '17 research workflows powered by YouTube Data API and Gemini. No TubeLab account or subscription.' : 'Uburyo 17 bw’ubushakashatsi bukoresha YouTube Data API na Gemini. Nta konti cyangwa subscription ya TubeLab bisabwa.'}</p>
+            <label htmlFor="ai-provider" className="block text-xs text-slate-300">{isEn ? 'AI provider' : 'Hitamo AI ukoresha'}</label>
+            <select id="ai-provider" value={aiProvider} onChange={(e) => setAiProvider(e.target.value as 'auto' | 'openai' | 'gemini')} className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100">
+              <option value="auto">{isEn ? 'Automatic (OpenAI → Gemini fallback)' : 'Automatic (OpenAI → Gemini isimbura)'}</option>
+              <option value="openai">OpenAI</option>
+              <option value="gemini">Google Gemini</option>
+            </select>
             <label htmlFor="research-skill" className="block text-xs text-slate-300">{isEn ? 'Choose a research skill' : 'Hitamo uburyo bw’ubushakashatsi'}</label>
             <select id="research-skill" value={selectedSkill} onChange={(e) => setSelectedSkill(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700 text-sm text-slate-100">
               {researchSkills.map((skill) => <option key={skill.id} value={skill.id}>{skill.category} · {skill.name}</option>)}
