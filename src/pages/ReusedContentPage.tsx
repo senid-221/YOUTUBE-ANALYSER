@@ -27,7 +27,10 @@ export default function ReusedContentPage() {
   };
 
   const [channelQuery, setChannelQuery] = useState('');
-  const [discoverLoading, setDiscoverLoading] = useState(false);\n  const [discoverError, setDiscoverError] = useState<string | null>(null);\n  const [discoverResult, setDiscoverResult] = useState<any>(null);\n  const [videoTitle, setVideoTitle] = useState('');
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [discoverResult, setDiscoverResult] = useState<any>(null);
+  const [videoTitle, setVideoTitle] = useState('');
   const [description, setDescription] = useState('');
   const [transcript, setTranscript] = useState('');
   const [productionNotes, setProductionNotes] = useState('');
