@@ -1,423 +1,89 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Check, CreditCard, ExternalLink, RefreshCw } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { Check, MessageCircle, RefreshCw, Upload, ShieldCheck } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
 
-function isTrustedStripeUrl(url: string): boolean {
-  return (
-    url.startsWith('https://checkout.stripe.com/') ||
-    url.startsWith('https://billing.stripe.com/')
-  );
-}
+type Plan = 'pro' | 'studio';
+type Payment = { id:string; email:string; plan:Plan; amount_rwf:number; status:string; proof_data_url?:string; created_at:string };
+const money=(value:number)=>new Intl.NumberFormat('en-RW').format(value)+' RWF';
 
 export default function BillingPage() {
-  const { billingStatus, refreshBillingStatus, aiLanguage } = useWorkspace();
-  const isEn = aiLanguage === 'en';
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [busyPlan, setBusyPlan] = useState<'pro' | 'studio' | 'portal' | 'verify' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [externalUrl, setExternalUrl] = useState<{ label: string; href: string } | null>(null);
+  const { aiLanguage, user } = useWorkspace();
+  const isEn=aiLanguage==='en';
+  const [plan,setPlan]=useState<Plan>('pro');
+  const [paymentId,setPaymentId]=useState('');
+  const [amount,setAmount]=useState(0);
+  const [proof,setProof]=useState('');
+  const [status,setStatus]=useState('none');
+  const [expiresAt,setExpiresAt]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [isAdmin,setIsAdmin]=useState(false);
+  const [payments,setPayments]=useState<Payment[]>([]);
+  const plans=[{id:'pro' as const,name:'Creator Pro',price:10000,desc:isEn?'For individual creators':'Ku bakora YouTube buri gihe',features:isEn?['3 YouTube channels','AI scripts and SEO tools','Copyright and channel protection','Creator Workspace']:['Shene 3 za YouTube','AI Script na SEO','Kurinda shene na Copyright','Creator Workspace']},{id:'studio' as const,name:'Media Studio',price:20000,desc:isEn?'For studios and creator teams':'Ku masitidiyo n’amatsinda',features:isEn?['15 managed channels','Multi-channel reporting','Team creator workflows','All Creator Pro features']:['Shene 15 zicungwa','Raporo za shene nyinshi','Gukorana nk’ikipe','Serivisi zose za Creator Pro']}];
 
-  const plans = [
-    {
-      id: 'free' as const,
-      name: 'Starter',
-      audience: isEn ? 'For new YouTube creators' : 'Ku batangiye gukora YouTube',
-      price: isEn ? '$0 / mo' : '$0 / ukwezi',
-      features: isEn
-        ? [
-            '1 YouTube channel',
-            '5 AI channel audits / month',
-            'Reused content risk analyzer',
-            'Content planner',
-          ]
-        : [
-            'Shene 1 ya YouTube',
-            'Amasuzuma 5 ya AI / ukwezi',
-            'Kugenzura Reused Content',
-            'Gahunda y’ibikorwa',
-          ],
-    },
-    {
-      id: 'pro' as const,
-      name: 'Creator Pro',
-      audience: isEn ? 'For consistent creators' : 'Ku bakora YouTube buri gihe',
-      price: isEn ? '$29 / mo' : '$29 / ukwezi',
-      features: isEn
-        ? [
-            '3 YouTube channels',
-            'Unlimited AI SEO & script packs',
-            'Copyright & strike center',
-            'Competitor gap intelligence',
-          ]
-        : [
-            'Shene 3 za YouTube',
-            'SEO na Script bya AI bitagira umupaka',
-            'Ikigo cya Copyright & Strike',
-            'Igereranya ry’abo muhanganye',
-          ],
-    },
-    {
-      id: 'studio' as const,
-      name: 'Media Studio',
-      audience: isEn ? 'For studios & creator teams' : 'Ku masitidiyo n’amatsinda manini',
-      price: isEn ? '$79 / mo' : '$79 / ukwezi',
-      features: isEn
-        ? [
-            '15 managed channels',
-            'Weekly multi-channel reports',
-            'Priority policy & trend alerts',
-            'Downloadable client reports',
-          ]
-        : [
-            'Shene 15 zicungwa',
-            'Raporo za buri cyumweru kuri shene nyinshi',
-            'Imenyesha ryihuse ry’amategeko mashya',
-            'Raporo zo kohereza abakiriya',
-          ],
-    },
-  ];
-
-  useEffect(() => {
-    const sessionId = searchParams.get('session_id');
-    const canceled = searchParams.get('canceled');
-
-    if (sessionId) {
-      setBusyPlan('verify');
-      setError(null);
-      apiFetch('/api/billing/verify-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId }),
-      })
-        .then(async (res) => {
-          const data = (await res.json()) as { plan?: string; status?: string; error?: string };
-          if (!res.ok) {
-            throw new Error(
-              data.error ||
-                (isEn ? 'Stripe payment verification failed.' : 'Kwemeza ubwishyu bwa Stripe byanze.'),
-            );
-          }
-          await refreshBillingStatus();
-          setNotice(
-            isEn
-              ? `Subscription activated: ${(data.plan || 'pro').toUpperCase()} (${data.status || 'active'}).`
-              : `Ifatabuguzi ryemejwe: ${(data.plan || 'pro').toUpperCase()} (${data.status || 'active'}).`,
-          );
-        })
-        .catch((err) => {
-          setError(
-            err instanceof Error
-              ? err.message
-              : isEn
-                ? 'Could not verify payment.'
-                : 'Ntibyashobotse kwemeza ubwishyu.',
-          );
-        })
-        .finally(() => {
-          setBusyPlan(null);
-          const next = new URLSearchParams(searchParams);
-          next.delete('session_id');
-          setSearchParams(next, { replace: true });
-        });
-    } else if (canceled) {
-      setNotice(
-        isEn
-          ? 'Stripe checkout was canceled. No charges were made.'
-          : 'Kwishyura kuri Stripe byahagaritswe. Nta mafaranga yakuwe kuri konti yawe.',
-      );
-      const next = new URLSearchParams(searchParams);
-      next.delete('canceled');
-      setSearchParams(next, { replace: true });
-    }
-  }, [refreshBillingStatus, searchParams, setSearchParams, isEn]);
-
-  const openStripeUrl = (url: string, label: string) => {
-    if (!isTrustedStripeUrl(url)) {
-      setError(isEn ? 'Untrusted Stripe URL.' : 'Link ya Stripe ntiyizewe.');
-      return;
-    }
-    if (window.self === window.top) {
-      window.location.assign(url);
-    } else {
-      setExternalUrl({ label, href: url });
-    }
+  const load=async()=>{
+    try{
+      const r=await apiFetch('/api/rwanda-billing/status');const d=await r.json() as {plan?:string;status?:string;expiresAt?:string};
+      if(r.ok){setStatus(d.status||'none');setExpiresAt(d.expiresAt||null);}
+    }catch{}
+    try{const r=await apiFetch('/api/admin/rwanda-payments');if(r.ok){const d=await r.json() as {payments:Payment[]};setPayments(d.payments||[]);setIsAdmin(true);}}catch{}
   };
-
-  const handleCheckout = async (planId: 'pro' | 'studio') => {
-    setError(null);
-    setNotice(null);
-    setExternalUrl(null);
-    setBusyPlan(planId);
-    try {
-      const res = await apiFetch('/api/billing/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: planId }),
-      });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        setError(
-          data.error ||
-            (isEn
-              ? 'Could not open Stripe Checkout.'
-              : 'Ntibyashobotse gufungura ubwishyu bwa Stripe.'),
-        );
-        return;
-      }
-      openStripeUrl(
-        data.url,
-        isEn
-          ? `Continue to Stripe Checkout (${planId.toUpperCase()})`
-          : `Komeza kwishyura kuri Stripe (${planId.toUpperCase()})`,
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'Failed to start checkout.'
-            : 'Gutangira kwishyura byanze.',
-      );
-    } finally {
-      setBusyPlan(null);
-    }
+  useEffect(()=>{void load();},[]);
+  const startPayment=async(p:Plan)=>{
+    setBusy(true);setError('');setNotice('');
+    try{
+      const r=await apiFetch('/api/rwanda-billing/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:p})});
+      const d=await r.json() as {paymentId?:string;amountRwf?:number;whatsappUrl?:string;error?:string};
+      if(!r.ok||!d.paymentId||!d.whatsappUrl)throw new Error(d.error||'Could not create payment request.');
+      setPlan(p);setPaymentId(d.paymentId);setAmount(d.amountRwf||0);setProof('');
+      window.open(d.whatsappUrl,'_blank','noopener,noreferrer');
+      setNotice(isEn?'WhatsApp opened with your payment details. Pay using the MoMo code, then upload your receipt here.':'WhatsApp yafungutse irimo amakuru yo kwishyura. Ishyura ukoresheje MoMo code, hanyuma wohereze inyemezabwishyu hano.');
+    }catch(e){setError(e instanceof Error?e.message:'Payment request failed.');}
+    finally{setBusy(false);}
   };
-
-  const handlePortal = async () => {
-    setError(null);
-    setNotice(null);
-    setExternalUrl(null);
-    setBusyPlan('portal');
-    try {
-      const res = await apiFetch('/api/billing/portal-session', { method: 'POST' });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        setError(
-          data.error ||
-            (isEn ? 'Could not open Stripe Portal.' : 'Ntibyashobotse gufungura Stripe Portal.'),
-        );
-        return;
-      }
-      openStripeUrl(
-        data.url,
-        isEn ? 'Open Stripe Billing Portal' : 'Fungura Stripe Billing Portal',
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'Failed to open Stripe Portal.'
-            : 'Gufungura Stripe Portal byanze.',
-      );
-    } finally {
-      setBusyPlan(null);
-    }
+  const onProof=(e:ChangeEvent<HTMLInputElement>)=>{
+    const file=e.target.files?.[0];if(!file)return;
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)){setError(isEn?'Use PNG, JPG or WebP image.':'Koresha ifoto ya PNG, JPG cyangwa WebP.');return;}
+    if(file.size>5*1024*1024){setError(isEn?'Image must be under 5 MB.':'Ifoto ntigomba kurenza 5 MB.');return;}
+    const reader=new FileReader();reader.onload=()=>setProof(String(reader.result||''));reader.readAsDataURL(file);
   };
-
-  const renewalDate = billingStatus.currentPeriodEnd
-    ? new Date(billingStatus.currentPeriodEnd * 1000).toLocaleDateString()
-    : null;
-
-  return (
-    <AppShell
-      title={isEn ? 'Billing & Plans' : 'Kwishyura & Ifatabuguzi'}
-      subtitle={
-        isEn
-          ? 'Choose or manage your CreatorPilot AI subscription via Stripe.'
-          : 'Hitamo cyangwa ucunge ifatabuguzi ryawe ukoresheje Stripe.'
-      }
-      action={
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void refreshBillingStatus()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-[#0E1525] hover:bg-slate-800 text-xs font-medium text-slate-200 whitespace-nowrap"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Refresh' : 'Vugurura'}</span>
-          </button>
-          {billingStatus.customerId && (
-            <button
-              type="button"
-              disabled={busyPlan === 'portal'}
-              onClick={() => void handlePortal()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-xs font-medium text-slate-100 whitespace-nowrap"
-            >
-              <CreditCard className="w-3.5 h-3.5" />
-              <span>
-                {busyPlan === 'portal'
-                  ? isEn
-                    ? 'Opening...'
-                    : 'Birafunguka...'
-                  : isEn
-                    ? 'Manage in Stripe'
-                    : 'Cunga muri Stripe'}
-              </span>
-            </button>
-          )}
-        </div>
-      }
-    >
-      <div className="mb-6 p-4 rounded-xl bg-[#0E1525] border border-slate-800/80 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <div className="space-y-1">
-          <div className="text-slate-400">
-            {isEn ? 'Current Subscription' : 'Ifatabuguzi Rikoreshwa'}
-          </div>
-          <div className="text-sm font-semibold text-slate-100">
-            {billingStatus.plan.toUpperCase()} · {isEn ? 'Status:' : 'Imiterere:'}{' '}
-            {billingStatus.status}
-          </div>
-          {renewalDate && (
-            <div className="text-slate-400">
-              {billingStatus.cancelAtPeriodEnd
-                ? isEn
-                  ? 'Ends on'
-                  : 'Rirangira ku wa'
-                : isEn
-                  ? 'Renews on'
-                  : 'Ryongera ku wa'}{' '}
-              {renewalDate}
-            </div>
-          )}
-        </div>
-        <div className="text-slate-400">
-          {isEn ? 'Payment Gateway: ' : 'Uburyo bwo Kwishyura: '}
-          <span
-            className={
-              billingStatus.configured ? 'text-emerald-400 font-medium' : 'text-amber-300 font-medium'
-            }
-          >
-            {billingStatus.configured
-              ? isEn
-                ? 'Stripe Active'
-                : 'Stripe Irakora'
-              : isEn
-                ? 'Waiting for STRIPE_SECRET_KEY'
-                : 'Tegereje STRIPE_SECRET_KEY'}
-          </span>
-        </div>
-      </div>
-
-      {notice && (
-        <div
-          role="status"
-          className="mb-6 p-3 rounded-lg bg-emerald-950/50 border border-emerald-800/70 text-xs text-emerald-200"
-        >
-          {notice}
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="mb-6 p-3 rounded-lg bg-red-950/50 border border-red-800/70 text-xs text-red-200"
-        >
-          {error}
-        </div>
-      )}
-
-      {externalUrl && (
-        <div className="mb-6 p-4 rounded-xl bg-blue-950/40 border border-blue-700/60 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-blue-100">
-            {isEn
-              ? 'Your Stripe payment session is ready. Open in a new tab to complete checkout securely.'
-              : 'Urubuga rwo kwishyura rwa Stripe ruriteguye. Fungura mu rundi rupapuro kugira ngo wishyure mu mutekano.'}
-          </span>
-          <a
-            href={externalUrl.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white whitespace-nowrap"
-          >
-            <span>{externalUrl.label}</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {plans.map((plan) => {
-          const active = billingStatus.plan === plan.id;
-          return (
-            <div
-              key={plan.id}
-              className={`p-6 rounded-xl bg-[#0E1525] border flex flex-col justify-between ${
-                active ? 'border-blue-500/70' : 'border-slate-800/80'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400">{plan.audience}</span>
-                  {active && <CreditCard className="w-4 h-4 text-blue-400" />}
-                </div>
-                <h2 className="text-xl font-semibold text-slate-50 mt-1">{plan.name}</h2>
-                <div className="mt-3 text-2xl font-bold font-mono tabular-nums text-slate-100">
-                  {plan.price}
-                </div>
-                <ul className="mt-5 space-y-2 text-xs text-slate-300">
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="w-3.5 h-3.5 text-blue-400 mt-0.5 shrink-0" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {plan.id === 'free' ? (
-                billingStatus.plan !== 'free' && billingStatus.customerId ? (
-                  <button
-                    type="button"
-                    disabled={busyPlan === 'portal'}
-                    onClick={() => void handlePortal()}
-                    className="mt-6 w-full py-2.5 px-4 rounded-lg border border-slate-700 bg-[#070B14] hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
-                  >
-                    {isEn ? 'Manage or Cancel in Stripe' : 'Cunga cyangwa Hagarika muri Stripe'}
-                  </button>
-                ) : (
-                  <div className="mt-6 w-full py-2.5 px-4 rounded-lg text-center text-xs font-medium bg-blue-600/20 text-blue-300 border border-blue-500/40">
-                    {active
-                      ? isEn
-                        ? 'Your Current Plan'
-                        : 'Ifatabuguzi Ryawe Ubu'
-                      : isEn
-                        ? 'Free Tier'
-                        : 'Icyiciro cy’Ubuntu'}
-                  </div>
-                )
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleCheckout(plan.id)}
-                  disabled={active || busyPlan !== null}
-                  className={`mt-6 w-full py-2.5 px-4 rounded-lg text-xs font-medium transition-colors ${
-                    active
-                      ? 'bg-blue-600/20 text-blue-300 border border-blue-500/40 cursor-default'
-                      : 'bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white'
-                  }`}
-                >
-                  {active
-                    ? isEn
-                      ? 'Current Active Plan'
-                      : 'Ifatabuguzi Rikoreshwa Ubu'
-                    : busyPlan === plan.id
-                      ? isEn
-                        ? 'Opening Stripe...'
-                        : 'Birafungura Stripe...'
-                      : isEn
-                        ? `Subscribe to ${plan.name}`
-                        : `Ishyura ${plan.name}`}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </AppShell>
-  );
+  const submitProof=async()=>{
+    if(!paymentId||!proof)return;setBusy(true);setError('');setNotice('');
+    try{const r=await apiFetch('/api/rwanda-billing/proof',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paymentId,proofDataUrl:proof})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error||'Could not submit proof.');setNotice(isEn?'Proof submitted. Your subscription will be activated after admin verification.':'Inyemezabwishyu yoherejwe. Ifatabuguzi rizafungurwa nyuma yo kugenzurwa na Admin.');setProof('');await load();}catch(e){setError(e instanceof Error?e.message:'Could not submit proof.');}finally{setBusy(false);}
+  };
+  const review=async(id:string,decision:'approve'|'reject')=>{
+    setBusy(true);setError('');
+    try{const r=await apiFetch('/api/admin/rwanda-payments/'+encodeURIComponent(id)+'/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error||'Review failed.');setNotice(decision==='approve'?'Subscription activated.':'Payment rejected.');await load();}catch(e){setError(e instanceof Error?e.message:'Review failed.');}finally{setBusy(false);}
+  };
+  return <AppShell title={isEn?'Plans & Subscription':'Ifatabuguzi'} subtitle={isEn?'Choose the plan that fits your channel.':'Hitamo ifatabuguzi rijyanye n’ibyo ukeneye.'}>
+    <div className="mb-5 rounded-xl border border-slate-700 bg-[#0E1525] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div><div className="text-xs text-slate-400">{isEn?'Current subscription':'Ifatabuguzi ryawe'}</div><div className="font-semibold mt-1">{status==='active'?'ACTIVE · '+(expiresAt?new Date(expiresAt).toLocaleDateString():''):isEn?'Starter · Free':'Starter · Ubuntu'}</div></div>
+      <button onClick={()=>void load()} className="rounded-lg border border-slate-700 px-3 py-2 text-xs flex gap-2 items-center"><RefreshCw className="w-4 h-4"/>{isEn?'Refresh':'Vugurura'}</button>
+    </div>
+    {notice&&<div role="status" className="mb-4 rounded-lg border border-emerald-800 bg-emerald-950/40 p-3 text-sm text-emerald-200">{notice}</div>}
+    {error&&<div role="alert" className="mb-4 rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">{error}</div>}
+    <div className="grid md:grid-cols-3 gap-5">
+      <section className="rounded-xl border border-blue-500/50 bg-[#0E1525] p-5 flex flex-col">
+        <div className="text-xs text-slate-400">{isEn?'For getting started':'Ku batangiye'}</div><h2 className="text-xl font-bold mt-2">Starter</h2><div className="text-2xl font-bold mt-3">0 RWF</div>
+        <ul className="my-5 space-y-2 text-sm text-slate-300">{(isEn?['1 YouTube channel','Basic channel overview','Explore platform features']:['Shene 1 ya YouTube','Incamake y’ibanze ya shene','Kumenya imikorere y’urubuga']).map(x=><li key={x} className="flex gap-2"><Check className="w-4 h-4 text-blue-400"/>{x}</li>)}</ul><div className="mt-auto text-center rounded-lg bg-blue-950/40 border border-blue-800 p-2 text-xs">{isEn?'Free plan':'Ubuntu'}</div>
+      </section>
+      {plans.map(p=><section key={p.id} className="rounded-xl border border-slate-700 bg-[#0E1525] p-5 flex flex-col">
+        <div className="text-xs text-slate-400">{p.desc}</div><h2 className="text-xl font-bold mt-2">{p.name}</h2><div className="text-2xl font-bold mt-3">{money(p.price)} <span className="text-xs text-slate-400 font-normal">/ {isEn?'month':'ukwezi'}</span></div>
+        <ul className="my-5 space-y-2 text-sm text-slate-300">{p.features.map(x=><li key={x} className="flex gap-2"><Check className="w-4 h-4 text-blue-400"/>{x}</li>)}</ul>
+        <button disabled={busy||status==='active'} onClick={()=>void startPayment(p.id)} className="mt-auto rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-semibold p-3 text-sm">{busy? (isEn?'Please wait...':'Tegereza...'):isEn?'Pay with MoMo':'Ishyura kuri MoMo'}</button>
+      </section>)}
+    </div>
+    {paymentId&&<section className="mt-6 rounded-xl border border-cyan-700/60 bg-[#0E1525] p-5 space-y-4">
+      <h2 className="font-semibold">{isEn?'Complete your payment':'Soza kwishyura'}</h2>
+      <div className="grid sm:grid-cols-2 gap-3 text-sm"><div className="rounded-lg bg-slate-900 p-3"><div className="text-xs text-slate-400">MoMo Pay Code</div><div className="text-xl font-bold tracking-wider">935237</div></div><div className="rounded-lg bg-slate-900 p-3"><div className="text-xs text-slate-400">Payment ID</div><div className="font-mono font-bold">{paymentId}</div></div><div className="rounded-lg bg-slate-900 p-3"><div className="text-xs text-slate-400">{isEn?'Amount':'Amafaranga'}</div><div className="font-bold">{money(amount)}</div></div><div className="rounded-lg bg-slate-900 p-3"><div className="text-xs text-slate-400">Email</div><div className="font-semibold break-all">{user?.email}</div></div></div>
+      <label className="block text-sm">{isEn?'Upload payment receipt screenshot':'Ohereza screenshot y’inyemezabwishyu'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={onProof} className="block mt-2 w-full text-xs text-slate-300"/></label>
+      {proof&&<img src={proof} alt="Payment proof preview" className="max-h-64 rounded-lg border border-slate-700"/>}
+      <button disabled={!proof||busy} onClick={()=>void submitProof()} className="rounded-lg bg-cyan-500 text-slate-950 font-semibold px-4 py-3 text-sm disabled:opacity-50"><Upload className="inline w-4 h-4 mr-2"/>{isEn?'I have paid':'Namaze kwishyura'}</button>
+    </section>}
+    {isAdmin&&<section className="mt-8 rounded-xl border border-amber-700/50 bg-[#0E1525] p-5"><h2 className="font-semibold flex gap-2 items-center"><ShieldCheck className="w-5 h-5"/>Admin · Payment review</h2><div className="mt-4 space-y-3">{payments.filter(p=>p.status==='proof_submitted').map(p=><div key={p.id} className="rounded-lg border border-slate-700 p-3"><div className="flex flex-wrap justify-between gap-2 text-sm"><strong>{p.email}</strong><span>{p.plan} · {money(p.amount_rwf)}</span></div><div className="font-mono text-xs text-slate-400 mt-1">{p.id}</div>{p.proof_data_url&&<img src={p.proof_data_url} alt="Submitted proof" className="mt-3 max-h-72 rounded-lg"/>}<div className="flex gap-2 mt-3"><button disabled={busy} onClick={()=>void review(p.id,'approve')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold">Approve</button><button disabled={busy} onClick={()=>void review(p.id,'reject')} className="rounded-lg bg-red-700 px-3 py-2 text-xs font-semibold">Reject</button></div></div>)}{payments.every(p=>p.status!=='proof_submitted')&&<p className="text-sm text-slate-400">No payment proofs awaiting review.</p>}</div></section>}
+    <p className="mt-5 text-xs text-slate-500 flex items-center gap-2"><MessageCircle className="w-4 h-4"/> {isEn?'Payments are activated only after admin checks the transaction.':'Ifatabuguzi rifungurwa ari uko Admin amaze kugenzura transaction.'}</p>
+  </AppShell>;
 }
