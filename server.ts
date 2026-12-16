@@ -854,7 +854,7 @@ app.get('/api/oauth/youtube/status', async (req: AuthenticatedRequest, res) => {
   });
 });
 
-app.post('/api/oauth/youtube/disconnect', requireAuthenticatedAppUser, (req, res) => {
+app.post('/api/oauth/youtube/disconnect', requireAuthenticatedAppUser, async (req, res) => {
   if (!isAllowedRequestOrigin(req.headers.origin)) {
     res.status(403).json({ error: 'Forbidden origin' });
     return;
@@ -889,7 +889,7 @@ app.get('/api/youtube/my-channels', requireAuthenticatedAppUser, async (req, res
 
 app.get('/api/youtube/my-videos', requireAuthenticatedAppUser, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getValidYouTubeAccessToken(sid);
+  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
   if (!accessToken) {
     res.status(401).json({
       error: 'No active YouTube OAuth session. Connect your YouTube account first.',
@@ -926,7 +926,7 @@ app.get('/api/youtube/public-channel', requireAuthenticatedAppUser, async (req, 
   }
 
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getValidYouTubeAccessToken(sid);
+  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
   const apiKey = process.env['YOUTUBE_API_KEY'];
 
   try {
@@ -949,7 +949,7 @@ app.get('/api/youtube/public-channel', requireAuthenticatedAppUser, async (req, 
 
 app.get('/api/youtube/analytics', requireAuthenticatedAppUser, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getValidYouTubeAccessToken(sid);
+  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
   if (!accessToken) {
     res.status(401).json({
       error: 'Connect your YouTube account via Google OAuth to view live YouTube Analytics.',
@@ -980,7 +980,7 @@ app.get('/api/youtube/analytics', requireAuthenticatedAppUser, async (req, res) 
 app.get('/api/youtube/trending', requireAuthenticatedAppUser, async (req, res) => {
   const regionCode = typeof req.query['region'] === 'string' ? req.query['region'] : 'US';
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getValidYouTubeAccessToken(sid);
+  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
   const apiKey = process.env['YOUTUBE_API_KEY'];
 
   try {
@@ -1070,7 +1070,7 @@ app.post('/api/ai/reused-content/discover', requireAuthenticatedAppUser, async (
     return;
   }
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  const accessToken = await getValidYouTubeAccessToken(sid);
+  const accessToken = await getPersistentYouTubeAccessToken(req as AuthenticatedRequest);
   const apiKey = process.env['YOUTUBE_API_KEY'];
   try {
     const channel = await fetchPublicChannelProfile(parsed.data.channel, { accessToken, apiKey });
