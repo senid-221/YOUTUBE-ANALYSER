@@ -120,7 +120,7 @@ export async function sendWhatsAppText(to: string, body: string) {
 
 async function generateWhatsAppReply(phone: string, incomingText: string, currentMessageId: string) {
   const history = await dbQuery<{ direction: string; body: string }>(
-    `SELECT direction,body FROM whatsapp_messages WHERE phone=$1 AND message_type='text' AND wa_message_id <> $2
+    `SELECT direction,body FROM whatsapp_messages WHERE phone=$1 AND message_type='text' AND wa_message_id IS DISTINCT FROM $2
      ORDER BY created_at DESC LIMIT 10`,
     [phone, currentMessageId],
   );
