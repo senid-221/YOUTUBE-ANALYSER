@@ -228,6 +228,9 @@ export default function LandingPage() {
             <Link to="/register" className="hover:text-slate-200">
               {isEn ? 'Create Account' : 'Fungura Konti'}
             </Link>
+            <Link to="/privacy-policy" className="hover:text-slate-200">
+              {isEn ? 'Privacy Policy' : 'Amabwiriza y’Ibanga'}
+            </Link>
           </div>
         </div>
       </footer>
