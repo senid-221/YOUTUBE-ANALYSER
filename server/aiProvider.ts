@@ -72,7 +72,7 @@ export async function generateJsonWithFallback<T>(
               ],
             }),
           }, provider, onProgress)
-        : await requestJson(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(key)}`, {
+        : await requestJson(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.8-flash')}:generateContent?key=${encodeURIComponent(key)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -157,7 +157,7 @@ export async function streamTextWithFallback(args: {
         parts: [{ text: item.content }],
       }));
       const chat = client.chats.create({
-        model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+        model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
         history,
         config: { systemInstruction: args.systemInstruction },
       });
