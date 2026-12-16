@@ -6,7 +6,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { normalizeAppLanguage, toAiLanguageName } from '../utils/languageLogic';
 
 export default function SettingsPage() {
-  const { profile, updateProfileSettings, user, youtubeStatus, aiLanguage, setAiLanguage } =
+  const { profile, updateProfileSettings, user, aiLanguage, setAiLanguage } =
     useWorkspace();
   const isEn = aiLanguage === 'en';
 
@@ -191,15 +191,6 @@ export default function SettingsPage() {
           <h2 className="text-base font-semibold text-slate-100">
             {isEn ? 'YouTube Connection (OAuth)' : 'Guhuza na YouTube (OAuth)'}
           </h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            {isEn
-              ? 'Your OAuth tokens are stored securely on the server. Add the callback URL below to your Google Cloud OAuth 2.0 client.'
-              : 'Tokens zawe zibikwa mu mutekano kuri seriveri. Shyira Callback URL ikurikira muri Google Cloud OAuth 2.0.'}
-          </p>
-          <div className="p-3 rounded-lg bg-[#070B14] border border-slate-800 text-xs break-all">
-            <div className="text-slate-400 mb-1">Callback URL:</div>
-            <code className="font-mono text-slate-200">{youtubeStatus.redirectUri}</code>
-          </div>
           <YouTubeConnectButton />
         </div>
       </div>
