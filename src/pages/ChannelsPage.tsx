@@ -50,6 +50,7 @@ export default function ChannelsPage() {
           youtubeChannelId: string;
           title: string;
           handle: string;
+          thumbnailUrl: string;
           subscriberCount: number;
           viewCount: number;
           videoCount: number;
@@ -86,6 +87,7 @@ export default function ChannelsPage() {
           youtubeChannelId: data.channel.youtubeChannelId,
           title: data.channel.title,
           handle: data.channel.handle,
+          thumbnailUrl: data.channel.thumbnailUrl,
           subscriberCount: data.channel.subscriberCount,
           viewCount: data.channel.viewCount,
           videoCount: data.channel.videoCount,
