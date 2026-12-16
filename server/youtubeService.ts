@@ -76,11 +76,22 @@ async function fetchYouTubeApiJson<T>(
     );
   }
 
-  const response = await fetch(targetUrl.toString(), { headers });
-  const data = (await response.json()) as T & { error?: { message?: string; code?: number } };
-  if (!response.ok || data.error) {
-    throw new Error(data.error?.message || `YouTube API request failed (${response.status})`);
+  let response: Response;
+  try {
+    response = await fetch(targetUrl.toString(), { headers, signal: AbortSignal.timeout(20000) });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Network request failed';
+    throw new Error('Could not reach YouTube Data API: ' + detail);
   }
+  const raw = await response.text();
+  let data: (T & { error?: { message?: string; code?: number } }) | null = null;
+  try {
+    data = raw ? JSON.parse(raw) as T & { error?: { message?: string; code?: number } } : null;
+  } catch {
+    throw new Error('YouTube API returned an unreadable response (HTTP ' + response.status + '). Check API availability and credentials.');
+  }
+  if (!response.ok || data?.error) throw new Error(data?.error?.message || 'YouTube API request failed (' + response.status + ')');
+  if (!data) throw new Error('YouTube API returned an empty response.');
   return data;
 }
 
