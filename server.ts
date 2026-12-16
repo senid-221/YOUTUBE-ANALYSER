@@ -862,7 +862,8 @@ app.post('/api/oauth/youtube/disconnect', requireAuthenticatedAppUser, async (re
   }
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   deleteYouTubeSession(sid);
-  if (req.appSessionUser?.uid) await dbQueryOne('DELETE FROM youtube_connections WHERE user_id = $1 RETURNING user_id', [req.appSessionUser.uid]);
+  const ownerId = (req as AuthenticatedRequest).appSessionUser?.uid;
+  if (ownerId) await dbQueryOne('DELETE FROM youtube_connections WHERE user_id = $1 RETURNING user_id', [ownerId]);
   res.clearCookie(SESSION_COOKIE_NAME, BASE_COOKIE_OPTIONS);
   res.json({ ok: true });
 });
