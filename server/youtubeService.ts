@@ -248,6 +248,73 @@ export async function fetchChannelRecentVideos(
   });
 }
 
+
+export async function searchPublicYouTubeVideos(
+  query: string,
+  auth: { accessToken?: string | null; apiKey?: string | null },
+  maxResults = 12,
+): Promise<YouTubeVideoItem[]> {
+  const searchUrl = new URL(`${YT_DATA_BASE}/search`);
+  searchUrl.searchParams.set('part', 'snippet');
+  searchUrl.searchParams.set('type', 'video');
+  searchUrl.searchParams.set('q', query.slice(0, 180));
+  searchUrl.searchParams.set('order', 'relevance');
+  searchUrl.searchParams.set('maxResults', String(Math.min(25, Math.max(1, maxResults))));
+  const search = await fetchYouTubeApiJson<{
+    items?: Array<{ id?: { videoId?: string } }>;
+  }>(searchUrl.toString(), auth);
+  const ids = (search.items ?? []).map((item) => item.id?.videoId).filter((id): id is string => Boolean(id));
+  if (!ids.length) return [];
+  const videosUrl = new URL(`${YT_DATA_BASE}/videos`);
+  videosUrl.searchParams.set('part', 'snippet,statistics,contentDetails');
+  videosUrl.searchParams.set('id', ids.join(','));
+  const data = await fetchYouTubeApiJson<{
+    items?: Array<{
+      id: string;
+      snippet?: { title?: string; description?: string; publishedAt?: string; tags?: string[]; categoryId?: string; thumbnails?: { high?: { url?: string }; medium?: { url?: string } } };
+      statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+      contentDetails?: { duration?: string };
+    }>;
+  }>(videosUrl.toString(), auth);
+  return (data.items ?? []).map((video) => {
+    const durationIso = video.contentDetails?.duration || 'PT0S';
+    return {
+      id: video.id,
+      title: video.snippet?.title || 'Untitled Video',
+      description: video.snippet?.description || '',
+      publishedAt: video.snippet?.publishedAt || '',
+      thumbnailUrl: video.snippet?.thumbnails?.high?.url || video.snippet?.thumbnails?.medium?.url || '',
+      tags: video.snippet?.tags ?? [],
+      categoryId: video.snippet?.categoryId,
+      durationIso,
+      durationSeconds: parseIsoDurationToSeconds(durationIso),
+      views: Number(video.statistics?.viewCount || 0),
+      likes: Number(video.statistics?.likeCount || 0),
+      comments: Number(video.statistics?.commentCount || 0),
+    };
+  });
+}
+
+export async function fetchPublicVideoComments(
+  videoId: string,
+  auth: { accessToken?: string | null; apiKey?: string | null },
+  maxResults = 30,
+): Promise<Array<{ text: string; likeCount: number; publishedAt: string }>> {
+  const url = new URL(`${YT_DATA_BASE}/commentThreads`);
+  url.searchParams.set('part', 'snippet');
+  url.searchParams.set('videoId', videoId);
+  url.searchParams.set('order', 'relevance');
+  url.searchParams.set('textFormat', 'plainText');
+  url.searchParams.set('maxResults', String(Math.min(100, Math.max(1, maxResults))));
+  const data = await fetchYouTubeApiJson<{
+    items?: Array<{ snippet?: { topLevelComment?: { snippet?: { textDisplay?: string; likeCount?: number; publishedAt?: string } } } }>;
+  }>(url.toString(), auth);
+  return (data.items ?? []).flatMap((item) => {
+    const comment = item.snippet?.topLevelComment?.snippet;
+    return comment?.textDisplay ? [{ text: comment.textDisplay.slice(0, 1200), likeCount: Number(comment.likeCount || 0), publishedAt: comment.publishedAt || '' }] : [];
+  });
+}
+
 export async function fetchYouTubeAnalyticsReport(
   accessToken: string,
   startDate: string,
