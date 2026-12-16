@@ -32,7 +32,7 @@ export default function ChannelAnalyzerPage() {
   const [loadingLookup, setLoadingLookup] = useState(false);
   const [runningAudit, setRunningAudit] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [latestAudit, setLatestAudit] = useState<GeneratedAudit | null>(null);
+  const [latestAudit, setLatestAudit] = useState<GeneratedAudit | null>(null);\n  const [aiProgress, setAiProgress] = useState<Array<{ stage: string; message: string; provider?: string }>>([]);
 
   useEffect(() => {
     if (activeChannel && !channelQuery) {
@@ -95,9 +95,10 @@ export default function ChannelAnalyzerPage() {
     setError(null);
     setRunningAudit(true);
     try {
+      setAiProgress([]);
       const res = await apiFetch('/api/ai/channel-audit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
         body: JSON.stringify({
           channelTitle: targetTitle,
           subscribers: targetSubs,
@@ -107,31 +108,52 @@ export default function ChannelAnalyzerPage() {
           avgRetention: activeChannel?.avgRetention || 0,
           language: toAiLanguageName(aiLanguage),
           recentVideos: targetVideos.slice(0, 12).map((v) => ({
-            title: v.title,
-            views: v.views,
-            likes: v.likes,
-            comments: v.comments,
-            publishedAt: v.publishedAt,
+            title: v.title, views: v.views, likes: v.likes, comments: v.comments, publishedAt: v.publishedAt,
           })),
         }),
       });
-      const data = (await res.json()) as { report?: GeneratedAudit; error?: string };
-      if (!res.ok || !data.report) {
-        setError(
-          data.error ||
-            (isEn
-              ? 'Could not generate channel audit.'
-              : 'Ntibyashobotse gukora isesengura rya shene.'),
-        );
-        return;
+      if (!res.ok || !res.body) {
+        const failure = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(failure.error || (isEn ? 'Could not start the AI audit.' : 'Ntibyashobotse gutangiza isesengura.'));
       }
-      setLatestAudit(data.report);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let completedReport: GeneratedAudit | null = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\\n\\n');
+        buffer = events.pop() || '';
+        for (const eventText of events) {
+          const line = eventText.split('\\n').find((part) => part.startsWith('data: '));
+          if (!line) continue;
+          const event = JSON.parse(line.slice(6)) as {
+            type: string; stage?: string; message?: string; provider?: string;
+            report?: GeneratedAudit; error?: string;
+          };
+          if (event.type === 'progress') {
+            setAiProgress((current) => [...current, {
+              stage: event.stage || 'working',
+              message: event.message || (isEn ? 'AI is working...' : 'AI iri gukora...'),
+              provider: event.provider,
+            }]);
+          } else if (event.type === 'complete' && event.report) {
+            completedReport = event.report;
+          } else if (event.type === 'error') {
+            throw new Error(event.error || 'AI audit failed.');
+          }
+        }
+      }
+      if (!completedReport) throw new Error(isEn ? 'The AI stream ended before the report was ready.' : 'AI yahagaritse mbere y’uko raporo irangira.');
+      setLatestAudit(completedReport);
       await addAudit({
         channelId: activeChannel?.id || `public_${Date.now()}`,
         channelTitle: targetTitle,
-        overallScore: data.report.overallScore,
-        summary: data.report.summary,
-        reportMarkdown: data.report.reportMarkdown,
+        overallScore: completedReport.overallScore,
+        summary: completedReport.summary,
+        reportMarkdown: completedReport.reportMarkdown,
       });
     } catch (err) {
       setError(
@@ -260,6 +282,22 @@ export default function ChannelAnalyzerPage() {
                     : 'Kora Isesengura rya AI'}
               </span>
             </button>
+            {runningAudit && (
+              <div className="rounded-lg border border-blue-500/30 bg-blue-950/20 p-3 space-y-2" aria-live="polite">
+                <div className="flex items-center gap-2 text-xs font-semibold text-blue-200">
+                  <Activity className="w-4 h-4 animate-pulse" />
+                  {isEn ? 'Live AI audit activity' : 'Ibikorwa AI iri gukora ubu'}
+                </div>
+                {aiProgress.length === 0 ? (
+                  <p className="text-xs text-slate-300">{isEn ? 'Connecting to AI providers and preparing channel data...' : 'AI iri kwihuza no gutegura amakuru ya shene...'}</p>
+                ) : aiProgress.map((item, index) => (
+                  <div key={index} className="flex gap-2 text-xs text-slate-300">
+                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-blue-400 shrink-0" />
+                    <span>{item.message}{item.provider ? ` · ${item.provider.toUpperCase()}` : ''}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {audits.length > 0 && (
