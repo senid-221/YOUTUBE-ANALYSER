@@ -25,6 +25,8 @@ import HowToUsePage from './pages/HowToUsePage';
 import CommunityStudioPage from './pages/CommunityStudioPage';
 import CreatorWorkspacePage from './pages/CreatorWorkspacePage';
 import WhatsAppInboxPage from './pages/WhatsAppInboxPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
+import { RequireAdmin } from './components/RequireAdmin';
 
 export default function App() {
   return (
@@ -56,7 +58,9 @@ export default function App() {
             <Route path="/notifications" element={<RequireWorkspace><NotificationsPage /></RequireWorkspace>} />
             <Route path="/settings" element={<RequireWorkspace><SettingsPage /></RequireWorkspace>} />
             <Route path="/billing" element={<RequireWorkspace><BillingPage /></RequireWorkspace>} />
-            <Route path="/whatsapp-inbox" element={<RequireWorkspace><WhatsAppInboxPage /></RequireWorkspace>} />
+            <Route path="/admin" element={<RequireWorkspace><RequireAdmin><AdminDashboardPage /></RequireAdmin></RequireWorkspace>} />
+            <Route path="/admin/whatsapp" element={<RequireWorkspace><RequireAdmin><WhatsAppInboxPage /></RequireAdmin></RequireWorkspace>} />
+            <Route path="/whatsapp-inbox" element={<Navigate to="/admin/whatsapp" replace />} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
