@@ -220,18 +220,14 @@ function extractYouTubeChannelInput(message: string) {
   const match = message.match(/https?:\/\/[^\s]+|@[A-Za-z0-9._-]{2,}|\bUC[A-Za-z0-9_-]{20,}\b/i);
   return match?.[0]?.replace(/[),.!?]+$/, '') || '';
 }
-async function executeWhatsAppCreatorTask(message: string): Promise<string | null> {
+async function executeWhatsAppCreatorTask(message: string, phone: string): Promise<string | null> {
   const lower = message.toLowerCase();
   const wantsAnalytics = /analytics|watch time|impressions|click.?through|\bctr\b|retention|traffic source|subscribers gained/i.test(lower) || /amasaha yo kurebwa|igihe cyo kurebwa|isesengura ryimibare/i.test(lower);
   const wantsAudit = /channel|shene|audit|isesengura|sesengur|kundebere|rebera/.test(lower);
   const wantsReuse = /reused|ibisubirwamo|ibirimo byongeye|content reuse|similar video|duplicate/.test(lower);
   if (!wantsAudit && !wantsReuse && !wantsAnalytics) return null;
-  const input = extractYouTubeChannelInput(message);
-  if (!input) return 'Yego, ndabikora. Mwoherereze link ya channel ya YouTube (urugero: https://www.youtube.com/@YourChannel) cyangwa channel ID itangirana na UC.';
   if (wantsAnalytics) {
-    const accessToken = await getWhatsAppYouTubeAccessToken((await dbQueryOne<{ phone: string }>(
-      'SELECT phone FROM whatsapp_contacts WHERE phone=$1 LIMIT 1', [message.match(/.*/)?.[0] || ''],
-    ))?.phone || '');
+    const accessToken = await getWhatsAppYouTubeAccessToken(phone);
     if (!accessToken) return 'Kugira ngo mbone watch time, CTR na retention byawe, banza uhuze YouTube channel yawe muri CreatorPilot AI > Settings > Connect YouTube. Nyuma wongere umbwire.';
     const end = new Date();
     const start = new Date(end.getTime() - 28 * 24 * 60 * 60 * 1000);
@@ -253,6 +249,8 @@ async function executeWhatsAppCreatorTask(message: string): Promise<string | nul
       return 'Sinashoboye kubona YouTube Analytics. Reba ko wahuje channel yawe kandi wemeye YouTube Analytics read-only permission muri CreatorPilot AI.';
     }
   }
+  const input = extractYouTubeChannelInput(message);
+  if (!input) return 'Yego, ndabikora. Mwoherereze link ya channel ya YouTube (urugero: https://www.youtube.com/@YourChannel) cyangwa channel ID itangirana na UC.';
   const apiKey = process.env['YOUTUBE_API_KEY'];
   if (!apiKey) return 'YouTube API ntabwo irashyirwaho kuri server. Nyamuneka hamagara admin cyangwa wongere ugerageze nyuma.';
   try {
@@ -395,7 +393,7 @@ async function processIncomingMessage(message: any, contact: any) {
   }
 
   if (text) {
-    const result = await executeWhatsAppCreatorTask(text);
+    const result = await executeWhatsAppCreatorTask(text, phone);
     if (result) {
       await markWhatsAppMessageRead(messageId).catch(() => undefined);
       await dbQuery('UPDATE whatsapp_contacts SET ai_typing=TRUE,updated_at=NOW() WHERE phone=$1', [phone]);
