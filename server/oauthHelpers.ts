@@ -228,26 +228,39 @@ export function renderOAuthCallbackHtml(success: boolean, errorMessage?: string)
     ? { type: 'OAUTH_AUTH_SUCCESS' }
     : { type: 'OAUTH_AUTH_ERROR', error: errorMessage || 'Authentication failed' };
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
-  const statusText = success
-    ? 'YouTube channel connected. This window will close automatically.'
-    : 'YouTube connection failed. You can close this window and try again.';
+  const heading = success ? 'YouTube account connected successfully!' : 'YouTube connection failed';
+  const detail = success
+    ? 'Your Google account has authorized CreatorPilot AI to access your YouTube channel. Your connection has been saved.'
+    : (errorMessage || 'We could not complete the YouTube connection. Please return to CreatorPilot AI and try again.');
+  const action = success ? 'Return to CreatorPilot AI' : 'Back to CreatorPilot AI';
+  const safeDetail = detail.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   return `<!doctype html>
 <html>
-  <head><meta charset="utf-8" /><title>CreatorPilot AI — OAuth Callback</title></head>
-  <body style="background:#070b14;color:#f1f5f9;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#070b14" />
+    <title>CreatorPilot AI — YouTube Connection</title>
+  </head>
+  <body style="background:#070b14;color:#f1f5f9;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;box-sizing:border-box;">
+    <main style="width:min(440px,100%);box-sizing:border-box;text-align:center;padding:34px 26px;border:1px solid rgba(59,130,246,.28);border-radius:22px;background:#0e1525;box-shadow:0 24px 80px rgba(0,0,0,.3);">
+      <div aria-hidden="true" style="width:64px;height:64px;border-radius:50%;margin:0 auto 20px;display:grid;place-items:center;background:${success ? 'rgba(16,185,129,.13)' : 'rgba(245,158,11,.13)'};color:${success ? '#34d399' : '#fbbf24'};font-size:34px;font-weight:700;">${success ? '✓' : '!'}</div>
+      <div style="font-size:11px;letter-spacing:3px;font-weight:700;color:#93c5fd;margin-bottom:14px;">CREATORPILOT AI</div>
+      <h1 style="font-size:clamp(22px,5vw,28px);line-height:1.2;margin:0 0 12px;">${heading}</h1>
+      <p style="font-size:15px;line-height:1.7;color:#a8b4c7;margin:0 0 26px;">${safeDetail}</p>
+      <a href="/channels" style="display:block;text-decoration:none;border-radius:12px;padding:14px 18px;background:#2563eb;color:white;font-size:15px;font-weight:650;">${action}</a>
+      <p style="font-size:12px;color:#64748b;margin:18px 0 0;">You can safely close this page after returning to the app.</p>
+    </main>
     <script>
       (function () {
         var msg = ${safeJson};
         if (window.opener) {
           window.opener.postMessage(msg, window.location.origin);
-          window.close();
-        } else {
-          window.location.href = '/channels';
+          window.setTimeout(function () { window.close(); }, 250);
         }
       })();
     </script>
-    <p>${statusText}</p>
   </body>
 </html>`;
 }
