@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Link2, Unplug } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
+import { Classic } from './loading-ui/classic';
 
 export function YouTubeConnectButton() {
   const { youtubeStatus, refreshYouTubeStatus, disconnectYouTube, aiLanguage } = useWorkspace();
@@ -130,12 +131,10 @@ export function YouTubeConnectButton() {
         disabled={connecting}
         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-sm font-medium text-white transition-colors whitespace-nowrap"
       >
-        <Link2 className="w-4 h-4" />
+        {connecting ? <Classic className="size-4" /> : <Link2 className="w-4 h-4" />}
         <span>
           {connecting
-            ? isEn
-              ? 'Approve in Google popup...'
-              : 'Tegereza wemere muri Google...'
+            ? <span className="inline-flex items-center gap-2"><Classic className="size-4" />{isEn ? 'Waiting for Google approval...' : 'Tegereza kwemeza kuri Google...'}</span>
             : isEn
               ? 'Connect YouTube Account'
               : 'Huza Konti ya YouTube'}
