@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Search, Tv, Trash2 } from 'lucide-react';
+import { Classic } from '../components/loading-ui/classic';
 import { AppShell } from '../components/AppShell';
 import { YouTubeConnectButton } from '../components/YouTubeConnectButton';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -162,7 +163,7 @@ export default function ChannelsPage() {
                   disabled={lookingUp}
                   className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-medium text-white whitespace-nowrap"
                 >
-                  {lookingUp ? (isEn ? 'Loading...' : 'Birashakwa...') : isEn ? 'Add Channel' : 'Zana Shene'}
+                  {lookingUp ? <span className="inline-flex items-center gap-2"><Classic className="size-4" />{isEn ? 'Searching...' : 'Turashaka...'}</span> : isEn ? 'Add Channel' : 'Zana Shene'}
                 </button>
               </div>
             </div>
@@ -277,7 +278,7 @@ export default function ChannelsPage() {
                   >
                     <Trash2 className="h-4 w-4 text-white" />
                     {removingChannelId === ch.id
-                      ? (isEn ? 'Removing...' : 'Birakurwaho...')
+                      ? <span className="inline-flex items-center justify-center gap-2"><Classic className="size-4" />{isEn ? 'Removing...' : 'Birakurwaho...'}</span>
                       : (isEn ? 'Remove Channel' : 'Kuraho Shene')}
                   </button>
                 </div>
