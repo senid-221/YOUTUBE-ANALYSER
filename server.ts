@@ -303,10 +303,20 @@ app.use(optionalAppSessionAuth);
 // shared-hosting IPs block the authenticated WhatsApp link-code action.
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 300,
+  // Shared-hosting deployments may serve multiple browser sessions behind
+  // the same proxy IP. Keep a generous global ceiling and apply stricter
+  // limits to sensitive write actions at their own routes.
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.path === '/whatsapp/link-code' || req.path === '/oauth/youtube/url',
+  skip: (req) => [
+    '/health',
+    '/whatsapp/link-code',
+    '/oauth/youtube/url',
+    '/rwanda-billing/status',
+    '/admin/rwanda-payments',
+    '/billing/status',
+  ].includes(req.path),
   message: { error: 'Rate limit exceeded. Please wait a moment and try again.' },
 });
 app.use('/api/', apiLimiter);
