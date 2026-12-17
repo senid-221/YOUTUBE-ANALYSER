@@ -41,6 +41,7 @@ const sections = [
     title: '5. Sharing and service providers',
     body: [
       'We may process information through hosting, database, email delivery, payment, security and AI infrastructure providers that help us operate CreatorPilot AI. They may process information only to provide their services to us, subject to applicable contractual and legal protections.',
+      'Some pages load an embedded popup widget provided by Elfsight. When the widget loads, Elfsight may process technical information such as IP address, operating system and browser type, and may use its elfsight_viewed_recently cookie to prevent repeated view counts. If you submit information through the widget, that information is shared with the website operator. See the Elfsight Privacy Policy at https://elfsight.com/privacy-policy/ and its cookie guidance at https://help.elfsight.com/article/418-elfsight-and-gdpr/.',
       'We may disclose information where required by law, to protect users or the service from fraud or security threats, or in connection with a business transfer. We do not sell personal information or Google user data.'
     ]
   },
