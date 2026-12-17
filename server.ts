@@ -148,9 +148,13 @@ async function getPersistentYouTubeAccessToken(req: AuthenticatedRequest): Promi
 // Persist YouTube OAuth state in Neon so it survives Hostinger restarts
 // and remains bound to the CreatorPilot user who initiated the connection.
 async function ensureYouTubeOAuthStateSchema(): Promise<void> {
+  // Keep the short-lived OAuth owner ID as text. The app_users.id column may
+  // use a different PostgreSQL type (for example UUID), so a foreign key here
+  // can prevent this table from being created. The state is still bound to the
+  // authenticated user's exact ID and expires after ten minutes.
   await dbQuery(`CREATE TABLE IF NOT EXISTS youtube_oauth_states (
     state TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
     nonce_hash TEXT NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
