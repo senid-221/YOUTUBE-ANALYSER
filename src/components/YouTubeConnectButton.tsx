@@ -54,8 +54,19 @@ export function YouTubeConnectButton() {
     const popup = window.open('about:blank', 'youtube_oauth_popup', 'width=600,height=720');
     if (popup) {
       popupRef.current = popup;
-      popup.document.title = 'Connecting to Google…';
-      popup.document.body.innerHTML = '<p style="font-family:system-ui;padding:24px;color:#334155">Connecting securely to Google…</p>';
+      popup.document.title = 'CreatorPilot AI · Secure YouTube connection';
+      popup.document.documentElement.style.background = '#070B14';
+      popup.document.body.style.cssText = 'margin:0;min-height:100vh;background:#070B14;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;';
+      popup.document.body.innerHTML = `
+        <main style="width:min(340px,calc(100% - 40px));padding:32px 24px;text-align:center;border:1px solid rgba(59,130,246,.25);border-radius:20px;background:#0E1525;box-sizing:border-box">
+          <div style="font-size:34px;margin-bottom:14px;animation:toolturn 3s linear infinite">🛠️</div>
+          <div style="font-size:11px;letter-spacing:3px;font-weight:700;color:#93c5fd;margin-bottom:12px">CREATORPILOT AI</div>
+          <div style="font-size:17px;font-weight:650;margin-bottom:8px">Preparing Google connection</div>
+          <p style="font-size:13px;line-height:1.6;color:#94a3b8;margin:0">A secure Google authorization window is opening. Please wait…</p>
+          <div style="height:3px;background:#1e293b;border-radius:8px;overflow:hidden;margin:22px auto 0;max-width:150px"><div style="height:100%;width:45%;background:linear-gradient(90deg,#2563eb,#67e8f9);animation:loadbar 1.4s ease-in-out infinite"></div></div>
+        </main>
+        <style>@keyframes toolturn{to{transform:rotate(360deg)}}@keyframes loadbar{0%{transform:translateX(-110%)}100%{transform:translateX(230%)}}</style>
+      `;
     }
 
     try {
