@@ -61,8 +61,8 @@ export function YouTubeConnectButton() {
         <main style="width:min(340px,calc(100% - 40px));padding:32px 24px;text-align:center;border:1px solid rgba(59,130,246,.25);border-radius:20px;background:#0E1525;box-sizing:border-box">
           <div style="font-size:34px;margin-bottom:14px;animation:toolturn 3s linear infinite">🛠️</div>
           <div style="font-size:11px;letter-spacing:3px;font-weight:700;color:#93c5fd;margin-bottom:12px">CREATORPILOT AI</div>
-          <div style="font-size:17px;font-weight:650;margin-bottom:8px">Preparing Google connection</div>
-          <p style="font-size:13px;line-height:1.6;color:#94a3b8;margin:0">A secure Google authorization window is opening. Please wait…</p>
+          <div style="font-size:17px;font-weight:650;margin-bottom:8px">Preparing YouTube connection</div>
+          <p style="font-size:13px;line-height:1.6;color:#94a3b8;margin:0">Your YouTube account connection is opening. Please wait…</p>
           <div style="height:3px;background:#1e293b;border-radius:8px;overflow:hidden;margin:22px auto 0;max-width:150px"><div style="height:100%;width:45%;background:linear-gradient(90deg,#2563eb,#67e8f9);animation:loadbar 1.4s ease-in-out infinite"></div></div>
         </main>
         <style>@keyframes toolturn{to{transform:rotate(360deg)}}@keyframes loadbar{0%{transform:translateX(-110%)}100%{transform:translateX(230%)}}</style>
@@ -79,8 +79,8 @@ export function YouTubeConnectButton() {
         setError(
           data.error ||
             (isEn
-              ? 'Google OAuth is not configured. Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.'
-              : 'Google OAuth ntabwo yashyizweho neza. Reba GOOGLE_CLIENT_ID na GOOGLE_CLIENT_SECRET.'),
+              ? 'YouTube connection is not available right now. Please contact support.'
+              : 'Guhuza konti ya YouTube ntibishoboka ubu. Vugana n'ubufasha.'),
         );
         return;
       }
