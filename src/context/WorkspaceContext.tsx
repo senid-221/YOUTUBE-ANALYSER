@@ -420,7 +420,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const data = await response.json() as { user: { id: string; email: string; emailVerified: boolean; displayName: string; photoURL?: string | null } };
           const nextUser: WorkspaceUser = { uid: data.user.id, email: data.user.email, emailVerified: data.user.emailVerified, displayName: data.user.displayName, photoURL: data.user.photoURL };
           setUser(nextUser);
-          if (nextUser.emailVerified) await loadWorkspaceForUser(nextUser);
+
+          // Unlock protected routes as soon as the server confirms the session.
+          // Profile, channels, reports, billing and YouTube data hydrate in the background.
+          if (nextUser.emailVerified) {
+            void loadWorkspaceForUser(nextUser);
+          }
         } else {
         setProfile(null);
         setBillingStatus(DEFAULT_BILLING_STATUS);
