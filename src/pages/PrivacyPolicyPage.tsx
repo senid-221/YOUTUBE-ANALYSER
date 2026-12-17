@@ -33,7 +33,7 @@ const sections = [
     title: '4. Storage and security',
     body: [
       'We use access controls and reasonable technical and organizational safeguards designed to protect account information and connected YouTube data from unauthorized access, alteration, disclosure or loss.',
-      'Where YouTube OAuth access or refresh tokens are stored in our database, they are encrypted using authenticated encryption. The encryption key is derived from a server-side secret and is not exposed to the browser. Never share your password, verification codes or private tokens with anyone.',
+      'Where YouTube access or refresh tokens are stored in our database, they are encrypted using authenticated encryption. The encryption key is derived from a server-side secret and is not exposed to the browser. Never share your password, verification codes or private tokens with anyone.',
       'No internet transmission or storage system can be guaranteed to be completely secure. Please use a strong, unique password and keep your account credentials confidential.'
     ]
   },
@@ -51,7 +51,7 @@ const sections = [
       'We keep account information while your account is active and for as long as reasonably necessary for the purposes described in this policy, including security, accounting and legal obligations.',
       'You may request deletion of your CreatorPilot AI account and associated stored information by emailing iremeairwanda@gmail.com from the email address associated with your account. Include “Account and data deletion request” in the subject. We may ask you to verify that you own the account before acting.',
       'We will delete or anonymize information that we no longer need, subject to information we must retain for legal, security, fraud-prevention or legitimate record-keeping purposes. Backups may take a limited period to expire.',
-      'To stop Google authorization immediately, also remove CreatorPilot AI from https://myaccount.google.com/connections.'
+      'To stop Google account access immediately, also remove CreatorPilot AI from https://myaccount.google.com/connections.'
     ]
   },
   {
