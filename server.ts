@@ -183,9 +183,9 @@ async function consumePersistentYouTubeOAuthState(
   await ensureYouTubeOAuthStateSchema();
   const row = await dbQueryOne<{ user_id: string; nonce_hash: string }>(
     `DELETE FROM youtube_oauth_states
-     WHERE state = $1 AND expires_at > NOW()
+     WHERE state = $1 AND nonce_hash = $2 AND expires_at > NOW()
      RETURNING user_id, nonce_hash`,
-    [state],
+    [state, hashOAuthNonce(nonce)],
   );
   if (!row) return null;
   const expected = Buffer.from(row.nonce_hash, 'hex');
