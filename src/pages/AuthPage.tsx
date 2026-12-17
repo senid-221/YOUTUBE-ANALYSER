@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KeyRound, Mail } from 'lucide-react';
+import { Classic } from '../components/loading-ui/classic';
 import { BilingualPillToggle } from '../components/BilingualPillToggle';
 import { BrandLogo } from '../components/Logo';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -190,7 +191,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                     d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                   />
                 </svg>
-                <span>{isEn ? 'Continue with Google' : 'Komeza na Google'}</span>
+                {busy ? <><Classic className="size-4 text-blue-500" /><span>{isEn ? 'Connecting to Google...' : 'Turimo guhuza na Google...'}</span></> : <span>{isEn ? 'Continue with Google' : 'Komeza na Google'}</span>}
               </button>
 
               <div className="relative flex items-center py-1">
@@ -288,9 +289,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-medium text-white transition-colors"
             >
               {busy
-                ? isEn
-                  ? 'Please wait...'
-                  : 'Tegereza gato...'
+                ? <span className="inline-flex items-center justify-center gap-2"><Classic className="size-4" />{isEn ? 'Please wait...' : 'Tegereza gato...'}</span>
                 : showReset
                   ? isEn
                     ? 'Send Reset Link'
