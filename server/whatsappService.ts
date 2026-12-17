@@ -587,7 +587,7 @@ export async function issueWhatsAppLinkCode(userId: string) {
 }
 
 async function consumeWhatsAppLinkCode(phone: string, text: string): Promise<'linked' | 'invalid' | 'not_a_code'> {
-  const match = /^\\s*(?:LINK|HUZA)\\s+(\\d{8})\\s*$/i.exec(text);
+  const match = /^\s*(?:LINK|HUZA)\s+(\d{8})\s*$/i.exec(text);
   if (!match) return 'not_a_code';
   const consumed = await dbQueryOne<{ user_id: string }>(
     `UPDATE whatsapp_link_codes SET used_at=NOW()
