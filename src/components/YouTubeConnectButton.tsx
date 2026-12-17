@@ -47,41 +47,51 @@ export function YouTubeConnectButton() {
   const handleConnect = async () => {
     setError(null);
     setConnecting(true);
+
+    // Open the popup directly inside the click event. Opening it after an
+    // awaited API request is blocked by several mobile browsers.
+    const popup = window.open('about:blank', 'youtube_oauth_popup', 'width=600,height=720');
+    if (popup) {
+      popupRef.current = popup;
+      popup.document.title = 'Connecting to Google…';
+      popup.document.body.innerHTML = '<p style="font-family:system-ui;padding:24px;color:#334155">Connecting securely to Google…</p>';
+    }
+
     try {
       const response = await apiFetch('/api/oauth/youtube/url');
       const data = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !data.url) {
+        if (popup && !popup.closed) popup.close();
+        popupRef.current = null;
         setConnecting(false);
         setError(
           data.error ||
             (isEn
-              ? 'Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Settings > Secrets.'
-              : 'Google OAuth ntabwo irashyirwaho. Ongeramo GOOGLE_CLIENT_ID na GOOGLE_CLIENT_SECRET muri Settings > Secrets.'),
+              ? 'Google OAuth is not configured. Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.'
+              : 'Google OAuth ntabwo yashyizweho neza. Reba GOOGLE_CLIENT_ID na GOOGLE_CLIENT_SECRET.'),
         );
         return;
       }
 
-      const popup = window.open(data.url, 'youtube_oauth_popup', 'width=600,height=720');
-      if (!popup) {
-        setConnecting(false);
-        setError(
-          isEn
-            ? 'Google sign-in popup was blocked by your browser. Allow popups to connect YouTube.'
-            : 'Idirishya rya Google ryafunzwe na browser. Emerera popups kugira ngo uhuze YouTube.',
-        );
-        return;
-      }
-
-      popupRef.current = popup;
-      stopPolling();
-      pollTimerRef.current = window.setInterval(async () => {
-        if (!popup.closed) return;
+      if (popup && !popup.closed) {
+        popup.location.replace(data.url);
         stopPolling();
+        pollTimerRef.current = window.setInterval(async () => {
+          if (!popup.closed) return;
+          stopPolling();
+          popupRef.current = null;
+          setConnecting(false);
+          await refreshYouTubeStatus();
+        }, 500);
+      } else {
+        // Same-tab fallback for browsers that block popups. The callback
+        // route returns the user to /channels and the app reloads connection status.
         popupRef.current = null;
-        setConnecting(false);
-        await refreshYouTubeStatus();
-      }, 500);
+        window.location.assign(data.url);
+      }
     } catch (err) {
+      if (popup && !popup.closed) popup.close();
+      popupRef.current = null;
       setConnecting(false);
       setError(
         err instanceof Error
