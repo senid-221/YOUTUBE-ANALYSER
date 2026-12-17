@@ -874,7 +874,10 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       googleEmail,
     });
     const authenticatedUserId = (req as AuthenticatedRequest).appSessionUser?.uid;
-    if (authenticatedUserId) await persistYouTubeSession(authenticatedUserId, sessionId);
+    if (!authenticatedUserId) {
+      throw new Error('Your CreatorPilot session expired during Google authorization. Sign in again, then reconnect YouTube.');
+    }
+    await persistYouTubeSession(authenticatedUserId, sessionId);
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
       ...BASE_COOKIE_OPTIONS,
