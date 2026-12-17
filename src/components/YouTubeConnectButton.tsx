@@ -80,7 +80,7 @@ export function YouTubeConnectButton() {
           data.error ||
             (isEn
               ? 'YouTube connection is not available right now. Please contact support.'
-              : 'Guhuza konti ya YouTube ntibishoboka ubu. Vugana n'ubufasha.'),
+              : "Guhuza konti ya YouTube ntibishoboka ubu. Vugana n’ubufasha."),
         );
         return;
       }
