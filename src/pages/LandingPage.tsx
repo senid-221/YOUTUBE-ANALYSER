@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BilingualPillToggle } from '../components/BilingualPillToggle';
 import { BrandLogo } from '../components/Logo';
+import { ElfsightPopup } from '../components/ElfsightPopup';
 import { useWorkspace } from '../context/WorkspaceContext';
 
 const CAPABILITIES = [
@@ -213,6 +214,8 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
+
+      <ElfsightPopup />
 
       <footer className="border-t border-slate-800/80 py-7 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
