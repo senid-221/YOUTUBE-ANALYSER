@@ -28,6 +28,7 @@ import CreatorWorkspacePage from './pages/CreatorWorkspacePage';
 import WhatsAppInboxPage from './pages/WhatsAppInboxPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import { RequireAdmin } from './components/RequireAdmin';
+import { ElfsightPopup } from './components/ElfsightPopup';
 
 export default function App() {
   return (
@@ -67,6 +68,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <ElfsightPopup />
         </BrowserRouter>
       </WorkspaceProvider>
     </ErrorBoundary>
