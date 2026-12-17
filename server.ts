@@ -309,14 +309,22 @@ const apiLimiter = rateLimit({
   max: 600,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => [
-    '/health',
-    '/whatsapp/link-code',
-    '/oauth/youtube/url',
-    '/rwanda-billing/status',
-    '/admin/rwanda-payments',
-    '/billing/status',
-  ].includes(req.path),
+  // Read-only GET/HEAD requests (including subscription status and
+  // plan refresh) must not be blocked by the shared-IP write/API limiter.
+  // Host proxies can also preserve or rewrite the mounted path, so match
+  // both the Express path and original URL suffixes.
+  skip: (req) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true;
+    const path = (req.originalUrl || req.url || req.path).split('?')[0];
+    return [
+      '/health',
+      '/whatsapp/link-code',
+      '/oauth/youtube/url',
+      '/rwanda-billing/status',
+      '/admin/rwanda-payments',
+      '/billing/status',
+    ].some((route) => path === route || path.endsWith(route));
+  },
   message: { error: 'Rate limit exceeded. Please wait a moment and try again.' },
 });
 app.use('/api/', apiLimiter);
