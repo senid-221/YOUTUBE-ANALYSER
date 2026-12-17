@@ -11,8 +11,6 @@ import { z } from 'zod';
 import {
   SESSION_COOKIE_NAME,
   STATE_COOKIE_NAME,
-  consumeOAuthState,
-  createOAuthState,
   deleteYouTubeSession,
   getAppUrl,
   getValidYouTubeAccessToken,
@@ -145,6 +143,55 @@ async function getPersistentYouTubeAccessToken(req: AuthenticatedRequest): Promi
   const token = await getValidYouTubeAccessToken(sid);
   if (token && req.appSessionUser?.uid) await persistYouTubeSession(req.appSessionUser.uid, sid);
   return token;
+}
+
+// Persist YouTube OAuth state in Neon so it survives Hostinger restarts
+// and remains bound to the CreatorPilot user who initiated the connection.
+async function ensureYouTubeOAuthStateSchema(): Promise<void> {
+  await dbQuery(`CREATE TABLE IF NOT EXISTS youtube_oauth_states (
+    state TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    nonce_hash TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await dbQuery('CREATE INDEX IF NOT EXISTS youtube_oauth_states_expires_at_idx ON youtube_oauth_states (expires_at)');
+}
+
+function hashOAuthNonce(value: string): string {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+async function createPersistentYouTubeOAuthState(userId: string): Promise<{ state: string; nonce: string }> {
+  await ensureYouTubeOAuthStateSchema();
+  await dbQuery('DELETE FROM youtube_oauth_states WHERE expires_at <= NOW()');
+  const state = crypto.randomBytes(32).toString('hex');
+  const nonce = crypto.randomBytes(32).toString('hex');
+  await dbQueryOne(
+    `INSERT INTO youtube_oauth_states (state, user_id, nonce_hash, expires_at)
+     VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes') RETURNING state`,
+    [state, userId, hashOAuthNonce(nonce)],
+  );
+  return { state, nonce };
+}
+
+async function consumePersistentYouTubeOAuthState(
+  state: string | undefined,
+  nonce: string | undefined,
+): Promise<string | null> {
+  if (!state || !nonce) return null;
+  await ensureYouTubeOAuthStateSchema();
+  const row = await dbQueryOne<{ user_id: string; nonce_hash: string }>(
+    `DELETE FROM youtube_oauth_states
+     WHERE state = $1 AND expires_at > NOW()
+     RETURNING user_id, nonce_hash`,
+    [state],
+  );
+  if (!row) return null;
+  const expected = Buffer.from(row.nonce_hash, 'hex');
+  const actual = Buffer.from(hashOAuthNonce(nonce), 'hex');
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
+  return row.user_id;
 }
 
 const YOUTUBE_SCOPES = [
@@ -776,7 +823,7 @@ app.delete('/api/workspace/:collection/:id', requireAuthenticatedAppUser, async 
 // ==================================================
 // Google / YouTube OAuth 2.0 Flow (Server-Side)
 // ==================================================
-app.get('/api/oauth/youtube/url', requireAuthenticatedAppUser, (_req, res) => {
+app.get('/api/oauth/youtube/url', requireAuthenticatedAppUser, async (req: AuthenticatedRequest, res) => {
   const clientId = process.env['GOOGLE_CLIENT_ID'];
   if (!clientId) {
     res.status(400).json({
@@ -787,7 +834,13 @@ app.get('/api/oauth/youtube/url', requireAuthenticatedAppUser, (_req, res) => {
     return;
   }
 
-  const { state, nonce } = createOAuthState();
+  try {
+  const userId = req.appSessionUser?.uid;
+  if (!userId) {
+    res.status(401).json({ error: 'Sign in to CreatorPilot AI before connecting YouTube.' });
+    return;
+  }
+  const { state, nonce } = await createPersistentYouTubeOAuthState(userId);
   res.cookie(STATE_COOKIE_NAME, nonce, {
     ...STATE_COOKIE_OPTIONS,
     maxAge: 10 * 60 * 1000,
@@ -805,6 +858,10 @@ app.get('/api/oauth/youtube/url', requireAuthenticatedAppUser, (_req, res) => {
   });
 
   res.json({ url: `${GOOGLE_AUTH_URL}?${params.toString()}` });
+  } catch (error) {
+    console.error('YouTube OAuth state creation failed:', error);
+    res.status(503).json({ error: 'Could not start YouTube connection. Check the Neon database connection.' });
+  }
 });
 
 app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
@@ -815,11 +872,21 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
 
   res.clearCookie(STATE_COOKIE_NAME, STATE_COOKIE_OPTIONS);
 
-  if (error || !code || !consumeOAuthState(state, stateNonce)) {
-    res
-      .status(400)
-      .type('html')
-      .send(renderOAuthCallbackHtml(false, error || 'Invalid or expired OAuth state'));
+  if (error || !code) {
+    res.status(400).type('html').send(renderOAuthCallbackHtml(false, error || 'Google authorization was cancelled.'));
+    return;
+  }
+
+  let oauthUserId: string | null = null;
+  try {
+    oauthUserId = await consumePersistentYouTubeOAuthState(state, stateNonce);
+  } catch (stateError) {
+    console.error('YouTube OAuth state validation failed:', stateError);
+    res.status(503).type('html').send(renderOAuthCallbackHtml(false, 'We could not verify this connection. Please return to CreatorPilot AI and try again.'));
+    return;
+  }
+  if (!oauthUserId) {
+    res.status(400).type('html').send(renderOAuthCallbackHtml(false, 'Invalid or expired OAuth state. Please start the YouTube connection again from CreatorPilot AI.'));
     return;
   }
 
@@ -873,11 +940,9 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       scope: tokenData.scope,
       googleEmail,
     });
-    const authenticatedUserId = (req as AuthenticatedRequest).appSessionUser?.uid;
-    if (!authenticatedUserId) {
-      throw new Error('Your CreatorPilot session expired during Google authorization. Sign in again, then reconnect YouTube.');
-    }
-    await persistYouTubeSession(authenticatedUserId, sessionId);
+    // The one-time Neon state is bound to the authenticated user who started OAuth.
+    // Do not depend on a cross-site popup preserving the app session cookie.
+    await persistYouTubeSession(oauthUserId, sessionId);
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
       ...BASE_COOKIE_OPTIONS,
