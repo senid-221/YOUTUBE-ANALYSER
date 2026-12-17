@@ -70,7 +70,7 @@ export default function SettingsPage() {
       title={isEn ? 'Account Settings' : 'Igenamiterere rya Konti'}
       subtitle={
         isEn
-          ? 'Manage your profile, AI language, timezone, and YouTube OAuth connection.'
+          ? 'Manage your profile, AI language, timezone, and YouTube connection.'
           : 'Tunganya umwirondoro wawe, ururimi, isaha y’igihugu, n’uko konti yawe ihuzwa na YouTube.'
       }
     >
@@ -233,7 +233,7 @@ export default function SettingsPage() {
 
         <div className="lg:col-span-5 p-6 rounded-xl bg-[#0E1525] border border-slate-800/80 space-y-4 h-fit">
           <h2 className="text-base font-semibold text-slate-100">
-            {isEn ? 'YouTube Connection (OAuth)' : 'Guhuza na YouTube (OAuth)'}
+            {isEn ? 'Connect Your YouTube Account' : 'Huza Konti ya YouTube'}
           </h2>
           <YouTubeConnectButton />
         </div>
