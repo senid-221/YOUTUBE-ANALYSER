@@ -1,8 +1,7 @@
 import { type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { BilingualPillToggle } from './BilingualPillToggle';
-import { BrandLogo } from './Logo';
+import { LoadingScreen } from './LoadingScreen';
 
 export function RequireWorkspace({ children }: { children: ReactNode }) {
   const { authReady, user, aiLanguage } = useWorkspace();
@@ -11,9 +10,10 @@ export function RequireWorkspace({ children }: { children: ReactNode }) {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#070B14] flex items-center justify-center text-slate-400 text-sm">
-        {isEn ? 'Loading your account...' : 'Gufungura konti yawe...'}
-      </div>
+      <LoadingScreen
+        message={isEn ? 'Loading your account...' : 'Turimo gufungura konti yawe...'}
+        detail={isEn ? 'Preparing your CreatorPilot workspace securely.' : 'Turimo gutegura ahakorerwa muri CreatorPilot AI mu mutekano.'}
+      />
     );
   }
 
